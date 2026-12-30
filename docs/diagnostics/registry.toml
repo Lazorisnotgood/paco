@@ -152,7 +152,8 @@ A call through `dyn Trait` finds the method in a vtable and passes it only the v
 That works for a method with a `&self` or `&mut self` receiver, no type parameters, and no `Self` \
 outside the receiver. A method that takes `self` by value, has no receiver, is generic, or names \
 `Self` elsewhere needs the concrete type, which a `dyn` value does not carry; so does a trait \
-with type parameters."""
+with type parameters. `dyn Trait<Item = i64>` is rejected too: a `dyn` type can't say what an \
+associated type is."""
 cause = "`dyn Trait` names a trait with a method a vtable cannot hold, or a trait with type parameters."
 fix = "Give the method a `&self` or `&mut self` receiver and concrete types, move it to another trait, or use a generic `T: Trait` instead of `dyn`."
 spec_ref = "docs/design/spec.md#6-traits-and-implicit-interfaces"

@@ -1086,24 +1086,32 @@ impl Parser<'_, '_> {
         }
         if self.matches(TokenKind::Dyn) {
             let trait_path = self.path()?;
+            let outer = std::mem::replace(&mut self.allow_assoc_bindings, true);
+            let args = if self.matches(TokenKind::Less) { self.generic_args_after_less() } else { Ok(Vec::new()) };
+            self.allow_assoc_bindings = outer;
+            let args = args?;
             let span = Span::new(self.previous().span.file_id(), start, self.previous().span.end());
-            return Ok(Ty::Dyn { trait_path, span });
+            return Ok(Ty::Dyn { trait_path, args, span });
         }
         let path = self.path()?;
         if self.matches(TokenKind::Less) {
-            let mut args = Vec::new();
-            if !self.check(TokenKind::Greater) {
-                loop {
-                    args.push(self.generic_arg()?);
-                    if !self.matches(TokenKind::Comma) || self.check(TokenKind::Greater) {
-                        break;
-                    }
-                }
-            }
-            let end = self.consume(TokenKind::Greater, "expected `>` after generic type arguments")?.span.end();
-            return Ok(Ty::Generic { path, args, span: Span::new(self.previous().span.file_id(), start, end) });
+            let args = self.generic_args_after_less()?;
+            let end = self.previous().span;
+            return Ok(Ty::Generic { path, args, span: Span::new(end.file_id(), start, end.end()) });
         }
         Ok(Ty::Path(path, self.previous().span))
+    }
+
+    fn generic_args_after_less(&mut self) -> ParseResult<Vec<Ty>> {
+        let mut args = Vec::new();
+        while !self.check(TokenKind::Greater) {
+            args.push(self.generic_arg()?);
+            if !self.matches(TokenKind::Comma) {
+                break;
+            }
+        }
+        self.consume(TokenKind::Greater, "expected `>` after generic type arguments")?;
+        Ok(args)
     }
 
     fn fn_ty(&mut self, start: usize) -> ParseResult<Ty> {

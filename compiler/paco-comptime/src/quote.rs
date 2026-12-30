@@ -595,7 +595,9 @@ pub(crate) fn type_to_ty(ty: &Type, span: Span) -> Ty {
         Type::Generic(name) => path(name),
         Type::TypeValue(_) => path("type"),
         Type::Unknown | Type::Error => Ty::Infer(span),
-        Type::Dyn(name) => Ty::Dyn { trait_path: name.split("::").map(str::to_string).collect(), span },
+        Type::Dyn(name) => {
+            Ty::Dyn { trait_path: name.split("::").map(str::to_string).collect(), args: Vec::new(), span }
+        }
         Type::Dim(Dim::Dyn) => Ty::DynDim(span),
         Type::Dim(Dim::Const(value)) if let Some(value) = value.as_lit() => {
             Ty::Const(Box::new(Expr::Literal(Literal::Int(value.into()), span)), span)

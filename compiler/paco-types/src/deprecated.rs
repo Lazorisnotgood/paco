@@ -342,7 +342,7 @@ impl MutVisit for Finder {
 
     fn visit_ty_mut(&mut self, ty: &mut Ty) {
         match ty {
-            Ty::Path(path, span) | Ty::Dyn { trait_path: path, span } => {
+            Ty::Path(path, span) | Ty::Dyn { trait_path: path, span, .. } => {
                 let (path, span) = (path.clone(), *span);
                 self.path(&path, span);
             }

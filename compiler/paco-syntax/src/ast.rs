@@ -852,6 +852,7 @@ pub enum Ty {
     },
     Dyn {
         trait_path: Vec<String>,
+        args: Vec<Ty>,
         span: Span,
     },
     Fn {
@@ -1222,7 +1223,7 @@ fn walk_generics_mut<V: MutVisit + ?Sized>(visitor: &mut V, generics: &mut [Gene
 /// The types `ty` is made of.
 pub fn walk_ty_mut<V: MutVisit + ?Sized>(visitor: &mut V, ty: &mut Ty) {
     match ty {
-        Ty::Generic { args, .. } | Ty::Tuple(args, _) | Ty::Array(args, _) => {
+        Ty::Generic { args, .. } | Ty::Dyn { args, .. } | Ty::Tuple(args, _) | Ty::Array(args, _) => {
             args.iter_mut().for_each(|arg| visitor.visit_ty_mut(arg));
         }
         Ty::Slice(ty, _) | Ty::Borrow { ty, .. } | Ty::RawPointer { ty, .. } | Ty::AssocBinding(_, ty, _) => {
@@ -1235,13 +1236,7 @@ pub fn walk_ty_mut<V: MutVisit + ?Sized>(visitor: &mut V, ty: &mut Ty) {
             }
         }
         Ty::Const(expr, _) | Ty::Splice(expr, _) => visitor.visit_expr_mut(expr),
-        Ty::Path(..)
-        | Ty::Dyn { .. }
-        | Ty::Infer(_)
-        | Ty::Never(_)
-        | Ty::DynDim(_)
-        | Ty::Expand(..)
-        | Ty::Existential(..) => {}
+        Ty::Path(..) | Ty::Infer(_) | Ty::Never(_) | Ty::DynDim(_) | Ty::Expand(..) | Ty::Existential(..) => {}
     }
 }
 
