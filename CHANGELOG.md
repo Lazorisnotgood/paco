@@ -392,6 +392,21 @@ prints it.
 
 ### Fixed
 
+- `let (a, b) = channel(..)` calls the program's own `channel`, a function or a
+  variable, when it has one. It used to crash the compiler
+  ([#556](https://github.com/pacolang/paco/issues/556)).
+- `paco test tests` and `paco test tests/x_test.paco` compile the test as
+  `paco test` does from the project's directory, so its `use` paths resolve, and a
+  file name with no directory works
+  ([#560](https://github.com/pacolang/paco/issues/560)).
+- The note of `PACO-E1006` writes the path with the separators the `use` has, `/` for a
+  directory of the project
+  ([#548](https://github.com/pacolang/paco/issues/548)).
+- `methods &T: Trait` is `PACO-E0368`, as documented, and no longer `PACO-E0310`
+  ([#559](https://github.com/pacolang/paco/issues/559)).
+- On Windows, a stack overflow in a task that `main` started always prints its
+  message. On some processors the program ended without it
+  ([#581](https://github.com/pacolang/paco/issues/581)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of
