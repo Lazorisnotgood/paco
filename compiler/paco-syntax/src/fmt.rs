@@ -9,7 +9,7 @@ use crate::ast::{
 use crate::defaults::is_default_block;
 use crate::escape::literal_chars;
 use crate::lex::{Comment, Token, lex, lex_with_comments};
-use crate::parse::is_block_like;
+use crate::parse::{is_block_like, parse_float_literal};
 use paco_diag::Reporter;
 use paco_span::Span;
 
@@ -968,6 +968,12 @@ impl<'a> Formatter<'a> {
                 self.write(&text);
             }
             Literal::Float(f) => {
+                let source = self.source_text(span);
+                if parse_float_literal(source) == Some(*f) {
+                    let source = source.to_string();
+                    self.write(&source);
+                    return;
+                }
                 let s = f.to_string();
                 if s.contains('.') || s.contains('e') || s.contains('E') {
                     self.write(&s);

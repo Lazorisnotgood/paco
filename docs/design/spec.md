@@ -2350,7 +2350,8 @@ let n = 5;                             // no context: i64
 
 An integer literal that does not fit the type it gets is a compile-time error
 (`PACO-E0329`: `300` as a `u8`, or `9223372036854775808` with no context). The
-sign counts, so `-9223372036854775808` is an `i64`. An integer literal never
+sign counts, so `-9223372036854775808` is an `i64`. A float literal that would
+round to infinity is the same error: `1e39` as an `f32`. An integer literal never
 becomes a float, nor a float literal an integer. This is not an implicit
 conversion — the literal never had another type — so a *typed* value still needs
 `as`, below.
