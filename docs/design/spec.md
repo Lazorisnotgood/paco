@@ -1164,7 +1164,9 @@ enum Color { Red = 4, Green, Blue = 9 }    // Green is 5
 
 `match` features:
 
-- **Mandatory exhaustiveness** — forgetting a case is a compile error.
+- **Mandatory exhaustiveness** — forgetting a case is a compile error. Integer
+  and `char` patterns that together hold every value of the type are exhaustive:
+  `0..=127` and `128..=255` need no `_` on a `u8`.
 - **Guards**: `Shape::Circle(r) if r > 0.0 => ...`
 - **`@` bindings**: `n @ 1..=9 => ...`
 - **Integer patterns**, `7`, `-1` or `-10..=-1`, on any integer type. The literal
