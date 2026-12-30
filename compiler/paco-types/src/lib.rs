@@ -7538,7 +7538,7 @@ fn infer_call(
         if !matches!(binding.ty, Type::Unknown | Type::Error) {
             return infer_value_call(call, callee, args, span, program, context, reporter);
         }
-    } else if name == "spawn_blocking" {
+    } else if name == "spawn_blocking" && !program.functions.contains_key(name) {
         return infer_spawn_blocking(args, span, program, context, reporter);
     } else if name == "panic" && !program.functions.contains_key(name) {
         if args.len() > 1 {
@@ -7549,7 +7549,7 @@ fn infer_call(
         return Type::Never;
     }
 
-    if name == "print" {
+    if name == "print" && !program.functions.contains_key(name) {
         if args.len() != 1 {
             reporter.push(Diagnostic::error(
                 "PACO-E0305",
@@ -11643,6 +11643,7 @@ fn warn_blocking_calls_on_worker(expr: &Expr, program: &Program, reporter: &mut 
     let mut finder = ExternCallFinder {
         extern_functions: &program.extern_functions,
         nonblocking_extern_functions: &program.nonblocking_extern_functions,
+        builtin_spawn_blocking: !program.functions.contains_key("spawn_blocking"),
         found: Vec::new(),
     };
     finder.visit_expr(expr);
@@ -11661,12 +11662,15 @@ fn warn_blocking_calls_on_worker(expr: &Expr, program: &Program, reporter: &mut 
 struct ExternCallFinder<'a> {
     extern_functions: &'a HashSet<String>,
     nonblocking_extern_functions: &'a HashSet<String>,
+    /// Whether `spawn_blocking` is the prelude's.
+    builtin_spawn_blocking: bool,
     found: Vec<(String, Span)>,
 }
 
 impl ast::Visit for ExternCallFinder<'_> {
     fn visit_expr(&mut self, expr: &Expr) {
         if let Expr::Call { callee, .. } = expr
+            && self.builtin_spawn_blocking
             && matches!(callee.as_ref(), Expr::Ident(name, _) if name == "spawn_blocking")
         {
             return;
