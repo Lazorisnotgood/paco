@@ -1421,8 +1421,7 @@ impl<'a> Lowerer<'a> {
                     let value = let_stmt.value.as_ref().expect("let without initializer");
                     let name = match &let_stmt.pattern {
                         Pat::Ident(name, _) => name.clone(),
-                        Pat::Tuple(patterns, _) if matches!(value, Expr::Call { callee, .. } if matches!(callee.as_ref(), Expr::Ident(name, _) if name == "channel")) =>
-                        {
+                        Pat::Tuple(patterns, _) if self.makes_channel(value) => {
                             self.lower_channel_let(patterns, value);
                             return;
                         }
@@ -2342,6 +2341,15 @@ impl<'a> Lowerer<'a> {
     /// Whether `call` is a `value(..)` that calls the value's `call` method.
     fn calls_value(&self, call: &Expr) -> bool {
         self.typed.value_calls().contains(&std::ptr::from_ref(call))
+    }
+
+    /// Whether `value` is a call of the prelude's `channel`, and not of a
+    /// function or a variable of the program with that name.
+    fn makes_channel(&mut self, value: &Expr) -> bool {
+        let Expr::Call { callee, .. } = value else { return false };
+        matches!(callee.as_ref(), Expr::Ident(name, _) if name == "channel")
+            && self.registry.function("channel").is_none()
+            && self.try_resolve(callee).is_none()
     }
 
     fn lower_call(&mut self, expr: &Expr) -> Operand {
