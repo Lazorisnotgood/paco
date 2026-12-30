@@ -392,6 +392,9 @@ prints it.
 
 ### Fixed
 
+- Float literals take an exponent: `1.0e9`, `2.5e-3`, `1e-6`. One too large for
+  its type is `PACO-E0329`, where it was infinity
+  ([#547](https://github.com/pacolang/paco/issues/547)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of

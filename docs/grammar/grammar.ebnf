@@ -700,7 +700,7 @@ Literal    = IntegerLiteral
            | BoolLiteral ;
 
 IntegerLiteral = (* 42  1_000  0xFF  0b1010 *) ;
-FloatLiteral   = (* 3.14  1.0e9 *) ;
+FloatLiteral   = (* 3.14  1.0e9  2.5e-3  1e6 *) ;
 StringLiteral  = (* "UTF-8 text" with \n \t \r \0 \" \\ \u{e9} escapes *) ;
 CharLiteral    = (* 'a'  '\n'  '\''  '\0'  '\u{e9}' *) ;
 BoolLiteral    = "true" | "false" ;

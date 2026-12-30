@@ -302,7 +302,7 @@ impl Parser<'_, '_> {
             return Ok(Literal::Int(self.previous_int_value()));
         }
         if self.matches(TokenKind::Float) {
-            let value = self.previous().lexeme.replace('_', "").parse().unwrap_or(0.0);
+            let value = parse_float_literal(&self.previous().lexeme).unwrap_or(0.0);
             return Ok(Literal::Float(value));
         }
         if self.matches(TokenKind::True) {
@@ -1531,7 +1531,7 @@ impl Parser<'_, '_> {
         }
         if self.matches(TokenKind::Float) {
             let token = self.previous();
-            let value = token.lexeme.replace('_', "").parse().unwrap_or(0.0);
+            let value = parse_float_literal(&token.lexeme).unwrap_or(0.0);
             return Ok(Expr::Literal(Literal::Float(value), token.span));
         }
         if self.matches(TokenKind::String) {
@@ -3047,6 +3047,11 @@ pub fn ty_span(ty: &Ty) -> Span {
 
 fn decode_char(source: &str) -> char {
     literal_chars(source, '\'').next().unwrap_or('\0')
+}
+
+/// The value of a float literal's source text.
+pub(crate) fn parse_float_literal(text: &str) -> Option<f64> {
+    text.replace('_', "").parse().ok()
 }
 
 /// A lexed integer literal's value: strips `_` separators, then a

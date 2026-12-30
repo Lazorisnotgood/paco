@@ -60,7 +60,7 @@ either direction. Widening is as explicit as narrowing (`x as f32`). See §9 of
 | Integer (decimal) | `42`, `1_000`, `1_000_000` |
 | Integer (hex) | `0xFF`, `0xDEAD_BEEF` |
 | Integer (binary) | `0b1010`, `0b1111_0000` |
-| Float | `3.14`, `1.0e9`, `2.5e-3` |
+| Float | `3.14`, `1.0e9`, `2.5e-3`, `1e6` (an exponent makes a float) |
 | String | `"UTF-8 text"`, `"a\tb"` |
 | Char | `'a'`, `'\n'`, `'\u{e9}'` |
 | Bool | `true`, `false` |
