@@ -207,7 +207,6 @@ prints it.
 
 - The spec says what a release may change, and how the changelog announces it (§13,
   [#292](https://github.com/pacolang/paco/issues/292)).
-- **Breaking:** A `pub` function, method or field whose type mentions a private type is
 - **Breaking:** when `main` returns, the program waits for the tasks still running, where
   it used to end them without running their drops. `env::exit` still ends at once
   ([#277](https://github.com/pacolang/paco/issues/277)).
@@ -237,7 +236,7 @@ prints it.
 - A method's result also borrows each parameter that has the lifetime of `self`, as
   in `fn split<'a>(&'a self, sep: &'a string) -> SplitIter`
   ([#311](https://github.com/pacolang/paco/issues/311)).
-- A `pub` function, method or field whose type mentions a private type is
+- **Breaking:** A `pub` function, method or field whose type mentions a private type is
   `PACO-E0377`, and an `#[allow]` that doesn't name a lint is `PACO-E0378`
   ([#310](https://github.com/pacolang/paco/issues/310)).
 - `paco build --release` drops the symbol table and the runtime's debug
