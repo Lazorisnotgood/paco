@@ -406,6 +406,10 @@ prints it.
 - On Windows, a stack overflow in a task that `main` started always prints its
   message. On some processors the program ended without it
   ([#581](https://github.com/pacolang/paco/issues/581)).
+- The items of a generic iterator are copied when their type is `Copy`
+  (`I: Iter<Item = i64>`). A `for` over one counted its variable as moved after
+  one use
+  ([#546](https://github.com/pacolang/paco/issues/546)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of
