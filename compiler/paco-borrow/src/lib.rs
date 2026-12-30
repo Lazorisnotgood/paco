@@ -2683,7 +2683,8 @@ fn check_call(callee: &Expr, args: &[Expr], program: &Program, state: &mut Owner
         check_value_call(callee, args, program, state, reporter);
         return;
     }
-    if name == "spawn_blocking"
+    let is_builtin = |builtin: &str| name == builtin && !program.functions.contains_key(name);
+    if is_builtin("spawn_blocking")
         && let [work] = args
     {
         let span = expr_span(work);
@@ -2691,8 +2692,7 @@ fn check_call(callee: &Expr, args: &[Expr], program: &Program, state: &mut Owner
         check_result_crossing(work, span, program, reporter);
     }
     let temporaries = check_argument_temporary_borrow_conflicts(args, program, state, reporter);
-    let is_panic = name == "panic" && !program.functions.contains_key(name);
-    if name == "print" || is_panic || program.test_asserts.contains(name) {
+    if is_builtin("print") || is_builtin("panic") || program.test_asserts.contains(name) {
         for arg in args {
             check_expr_with_temporary_borrows(arg, &temporaries, program, state, reporter);
         }

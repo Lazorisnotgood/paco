@@ -800,13 +800,14 @@ fn collect_symbols(module: &Module, prefix: &str) -> HashMap<String, String> {
 /// module declares the type: no two types of a program share a name. `entry` is
 /// the entry module and `others` the rest, each with its symbols' prefix.
 pub fn program_symbols<'m>(
-    entry: (&Module, &str),
+    entry: (&'m Module, &'m str),
     others: impl IntoIterator<Item = (&'m Module, &'m str)>,
 ) -> HashMap<String, String> {
-    let mut symbols = collect_symbols(entry.0, entry.1);
-    for (module, prefix) in others {
+    let mut symbols = HashMap::new();
+    for (module, prefix) in std::iter::once(entry).chain(others) {
         for (name, symbol) in collect_symbols(module, prefix) {
-            // A function's name is its module's alone.
+            // A function's name is its module's alone: a builtin that another
+            // module calls may have the same one.
             if name.contains("::") {
                 symbols.entry(name).or_insert(symbol);
             }
@@ -2385,6 +2386,7 @@ impl<'a> Lowerer<'a> {
             return self.lower_explicit_panic(args.first(), expr);
         }
         if name == "print"
+            && self.registry.function(name).is_none()
             && let [arg] = args.as_slice()
             && let Some(text) = self.lower_displayed(arg, expr)
         {

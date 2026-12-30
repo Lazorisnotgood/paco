@@ -416,6 +416,11 @@ prints it.
 - Generic arguments after `dyn` (`&dyn Source<i64>`) are read, and reported as
   `PACO-E0362` like the trait without them. They were a parse error
   ([#549](https://github.com/pacolang/paco/issues/549)).
+- A program can declare its own `print` or `spawn_blocking`, as any other name of
+  the prelude: the call checked against the prelude's, and could run it. One with
+  the name of a function the compiler uses inside, such as `int_to_string`,
+  crashed it
+  ([#557](https://github.com/pacolang/paco/issues/557)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of
