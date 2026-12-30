@@ -392,6 +392,10 @@ prints it.
 
 ### Fixed
 
+- A `match` whose integer or `char` ranges hold every value of the type, such as
+  `0..=127` and `128..=255` on a `u8`, needs no `_` arm. One that leaves a few
+  values out names them, and an arm that earlier ones cover together is reported
+  ([#558](https://github.com/pacolang/paco/issues/558)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of

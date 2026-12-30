@@ -6858,7 +6858,12 @@ impl Signature for TypeShapes<'_> {
             }
             // `&pat` matches what the borrow points to, so a borrow has its referent's constructors.
             Type::Borrow { ty, .. } => self.shape(ty),
-            Type::Int(_) | Type::Float(_) | Type::String | Type::Char => Shape::Open,
+            Type::Int(width) => {
+                let (min, max) = width.range();
+                Shape::Ints { min, max }
+            }
+            Type::Char => Shape::Chars,
+            Type::Float(_) | Type::String => Shape::Open,
             _ => Shape::Unknown,
         }
     }
