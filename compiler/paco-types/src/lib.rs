@@ -3801,11 +3801,11 @@ impl Program {
             Ty::Borrow { mutable, ty, .. } => Type::Borrow {
                 mutable: *mutable,
                 ty: Box::new(match ty.as_ref() {
-                    Ty::Dyn { trait_path, span } => self.dyn_trait(trait_path, *span, reporter),
+                    Ty::Dyn { trait_path, args, span } => self.dyn_trait(trait_path, args, *span, reporter),
                     ty => self.ty_from_ast_omitted(ty, generics, allow_omitted, reporter),
                 }),
             },
-            Ty::Dyn { trait_path, span } => {
+            Ty::Dyn { trait_path, span, .. } => {
                 reporter.push(boxes::unsized_dyn(&trait_path.join("::"), *span));
                 Type::Error
             }
@@ -3849,8 +3849,8 @@ impl Program {
         }
     }
 
-    /// The trait `dyn path` names, checked to fit a vtable.
-    fn dyn_trait(&self, path: &[String], span: Span, reporter: &mut Reporter) -> Type {
+    /// The trait `dyn path<args>` names, checked to fit a vtable.
+    fn dyn_trait(&self, path: &[String], args: &[Ty], span: Span, reporter: &mut Reporter) -> Type {
         let Some(name) = self.trait_key(path) else {
             let name = path.join("::");
             reporter.push(Diagnostic::error("PACO-E0349", span, format!("`{name}` is not a trait")));
@@ -3870,6 +3870,16 @@ impl Program {
                          `&mut self` receiver, no type parameters, and no `Self` outside the receiver",
                     ),
             );
+            return Type::Error;
+        }
+        if let Some(Ty::AssocBinding(assoc, ..)) = args.iter().find(|arg| matches!(arg, Ty::AssocBinding(..))) {
+            let message = format!("`dyn {name}` cannot fix the associated type `{assoc}`");
+            let note = "values of different types share a `dyn` type, and nothing in it says what each one's associated types are";
+            reporter.push(Diagnostic::error("PACO-E0362", span, message).with_note(note));
+            return Type::Error;
+        }
+        if !args.is_empty() {
+            self.check_generic_arity(&name, 0, args.len(), span, reporter);
             return Type::Error;
         }
         Type::Dyn(name)
@@ -3936,10 +3946,10 @@ impl Program {
         reporter: &mut Reporter,
     ) -> Type {
         let key = self.resolve_type_key(path);
-        if let [Ty::Dyn { trait_path, span }] = args
+        if let [Ty::Dyn { trait_path, args, span }] = args
             && self.owns_dyn(&key)
         {
-            return match self.dyn_trait(trait_path, *span, reporter) {
+            return match self.dyn_trait(trait_path, args, *span, reporter) {
                 Type::Error => Type::Error,
                 object => Type::Struct(key, vec![object]),
             };

@@ -392,6 +392,9 @@ prints it.
 
 ### Fixed
 
+- Generic arguments after `dyn` (`&dyn Source<i64>`) are read, and reported as
+  `PACO-E0362` like the trait without them. They were a parse error
+  ([#549](https://github.com/pacolang/paco/issues/549)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of
