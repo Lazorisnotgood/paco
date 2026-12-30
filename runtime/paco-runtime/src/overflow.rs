@@ -60,7 +60,9 @@ fn with_message(size: usize, write: impl FnOnce(&[u8])) {
     write(&buffer[..buffer.len() - unused]);
 }
 
-pub(crate) use platform::page_size;
+#[cfg(all(test, windows))]
+pub(crate) use platform::HANDLER_STACK;
+pub(crate) use platform::{page_size, reserve_handler_stack};
 
 #[cfg(unix)]
 mod platform {
@@ -76,6 +78,9 @@ mod platform {
         // SAFETY: `sysconf` only reads its argument.
         unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
     }
+
+    /// The handler has a stack of its own, so a task's needs no room for it.
+    pub(crate) fn reserve_handler_stack() {}
 
     /// The stack the handler runs on, since the thread's own has no room left.
     pub(super) struct ThreadGuard(Option<DefaultStack>);
@@ -185,9 +190,10 @@ mod platform {
 
     const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
 
-    /// What the handler may use of the stack that overflowed. corosensei gives
-    /// each stack it creates the guarantee of the thread creating it.
-    const HANDLER_STACK: u32 = 0x5000;
+    /// What the handler may use of the stack that overflowed. One page, what a
+    /// stack has by default, is not enough on every processor: the system saves
+    /// the registers there before it calls the handler.
+    pub(crate) const HANDLER_STACK: u32 = 0x5000;
 
     pub(crate) fn page_size() -> usize {
         // SAFETY: a zeroed `SYSTEM_INFO` is a valid out-parameter.
@@ -196,6 +202,15 @@ mod platform {
             GetSystemInfo(&mut info);
             info.dwPageSize as usize
         }
+    }
+
+    /// Has the stacks this thread creates from now on keep `HANDLER_STACK`
+    /// bytes for the handler: corosensei gives each one the guarantee of the
+    /// thread that creates it, which need not be the one that runs it.
+    pub(crate) fn reserve_handler_stack() {
+        let mut size = HANDLER_STACK;
+        // SAFETY: `size` is a valid in-out parameter.
+        unsafe { SetThreadStackGuarantee(&mut size) };
     }
 
     pub(super) struct ThreadGuard;
@@ -208,9 +223,6 @@ mod platform {
                 // and is never unloaded.
                 unsafe { AddVectoredExceptionHandler(0, Some(on_exception)) };
             });
-            let mut size = HANDLER_STACK;
-            // SAFETY: `size` is a valid in-out parameter.
-            unsafe { SetThreadStackGuarantee(&mut size) };
             Self
         }
     }
