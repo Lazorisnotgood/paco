@@ -9,7 +9,7 @@ use crate::ast::{
 use crate::defaults::is_default_block;
 use crate::escape::literal_chars;
 use crate::lex::{Comment, Token, lex, lex_with_comments};
-use crate::parse::is_block_like;
+use crate::parse::{is_block_like, parse_float_literal};
 use paco_diag::Reporter;
 use paco_span::Span;
 
@@ -968,6 +968,12 @@ impl<'a> Formatter<'a> {
                 self.write(&text);
             }
             Literal::Float(f) => {
+                let source = self.source_text(span);
+                if parse_float_literal(source) == Some(*f) {
+                    let source = source.to_string();
+                    self.write(&source);
+                    return;
+                }
                 let s = f.to_string();
                 if s.contains('.') || s.contains('e') || s.contains('E') {
                     self.write(&s);
@@ -1117,19 +1123,23 @@ impl<'a> Formatter<'a> {
         self.write("]");
     }
 
+    fn format_ty_args(&mut self, args: &[Ty]) {
+        self.write("<");
+        for (i, arg) in args.iter().enumerate() {
+            if i > 0 {
+                self.write(", ");
+            }
+            self.format_ty(arg);
+        }
+        self.write(">");
+    }
+
     fn format_ty(&mut self, ty: &Ty) {
         match ty {
             Ty::Path(path, _) => self.write(&written_name(&path.join("::"))),
             Ty::Generic { path, args, .. } => {
                 self.write(&written_name(&path.join("::")));
-                self.write("<");
-                for (i, arg) in args.iter().enumerate() {
-                    if i > 0 {
-                        self.write(", ");
-                    }
-                    self.format_ty(arg);
-                }
-                self.write(">");
+                self.format_ty_args(args);
             }
             Ty::Tuple(tys, _) => {
                 self.write("(");
@@ -1162,9 +1172,12 @@ impl<'a> Formatter<'a> {
                 self.write(if *mutable { "*mut " } else { "*const " });
                 self.format_ty(inner);
             }
-            Ty::Dyn { trait_path, .. } => {
+            Ty::Dyn { trait_path, args, .. } => {
                 self.write("dyn ");
                 self.write(&trait_path.join("::"));
+                if !args.is_empty() {
+                    self.format_ty_args(args);
+                }
             }
             Ty::Fn { params, return_ty, extern_abi, is_unsafe, is_move, .. } => {
                 if *is_move {

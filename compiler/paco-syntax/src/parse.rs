@@ -302,7 +302,7 @@ impl Parser<'_, '_> {
             return Ok(Literal::Int(self.previous_int_value()));
         }
         if self.matches(TokenKind::Float) {
-            let value = self.previous().lexeme.replace('_', "").parse().unwrap_or(0.0);
+            let value = parse_float_literal(&self.previous().lexeme).unwrap_or(0.0);
             return Ok(Literal::Float(value));
         }
         if self.matches(TokenKind::True) {
@@ -1086,24 +1086,32 @@ impl Parser<'_, '_> {
         }
         if self.matches(TokenKind::Dyn) {
             let trait_path = self.path()?;
+            let outer = std::mem::replace(&mut self.allow_assoc_bindings, true);
+            let args = if self.matches(TokenKind::Less) { self.generic_args_after_less() } else { Ok(Vec::new()) };
+            self.allow_assoc_bindings = outer;
+            let args = args?;
             let span = Span::new(self.previous().span.file_id(), start, self.previous().span.end());
-            return Ok(Ty::Dyn { trait_path, span });
+            return Ok(Ty::Dyn { trait_path, args, span });
         }
         let path = self.path()?;
         if self.matches(TokenKind::Less) {
-            let mut args = Vec::new();
-            if !self.check(TokenKind::Greater) {
-                loop {
-                    args.push(self.generic_arg()?);
-                    if !self.matches(TokenKind::Comma) || self.check(TokenKind::Greater) {
-                        break;
-                    }
-                }
-            }
-            let end = self.consume(TokenKind::Greater, "expected `>` after generic type arguments")?.span.end();
-            return Ok(Ty::Generic { path, args, span: Span::new(self.previous().span.file_id(), start, end) });
+            let args = self.generic_args_after_less()?;
+            let end = self.previous().span;
+            return Ok(Ty::Generic { path, args, span: Span::new(end.file_id(), start, end.end()) });
         }
         Ok(Ty::Path(path, self.previous().span))
+    }
+
+    fn generic_args_after_less(&mut self) -> ParseResult<Vec<Ty>> {
+        let mut args = Vec::new();
+        while !self.check(TokenKind::Greater) {
+            args.push(self.generic_arg()?);
+            if !self.matches(TokenKind::Comma) {
+                break;
+            }
+        }
+        self.consume(TokenKind::Greater, "expected `>` after generic type arguments")?;
+        Ok(args)
     }
 
     fn fn_ty(&mut self, start: usize) -> ParseResult<Ty> {
@@ -1531,7 +1539,7 @@ impl Parser<'_, '_> {
         }
         if self.matches(TokenKind::Float) {
             let token = self.previous();
-            let value = token.lexeme.replace('_', "").parse().unwrap_or(0.0);
+            let value = parse_float_literal(&token.lexeme).unwrap_or(0.0);
             return Ok(Expr::Literal(Literal::Float(value), token.span));
         }
         if self.matches(TokenKind::String) {
@@ -3047,6 +3055,11 @@ pub fn ty_span(ty: &Ty) -> Span {
 
 fn decode_char(source: &str) -> char {
     literal_chars(source, '\'').next().unwrap_or('\0')
+}
+
+/// The value of a float literal's source text.
+pub(crate) fn parse_float_literal(text: &str) -> Option<f64> {
+    text.replace('_', "").parse().ok()
 }
 
 /// A lexed integer literal's value: strips `_` separators, then a

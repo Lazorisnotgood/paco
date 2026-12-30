@@ -2683,7 +2683,8 @@ fn check_call(callee: &Expr, args: &[Expr], program: &Program, state: &mut Owner
         check_value_call(callee, args, program, state, reporter);
         return;
     }
-    if name == "spawn_blocking"
+    let is_builtin = |builtin: &str| name == builtin && !program.functions.contains_key(name);
+    if is_builtin("spawn_blocking")
         && let [work] = args
     {
         let span = expr_span(work);
@@ -2691,8 +2692,7 @@ fn check_call(callee: &Expr, args: &[Expr], program: &Program, state: &mut Owner
         check_result_crossing(work, span, program, reporter);
     }
     let temporaries = check_argument_temporary_borrow_conflicts(args, program, state, reporter);
-    let is_panic = name == "panic" && !program.functions.contains_key(name);
-    if name == "print" || is_panic || program.test_asserts.contains(name) {
+    if is_builtin("print") || is_builtin("panic") || program.test_asserts.contains(name) {
         for arg in args {
             check_expr_with_temporary_borrows(arg, &temporaries, program, state, reporter);
         }
@@ -4975,6 +4975,9 @@ fn expr_ty(expr: &Expr, program: &Program, state: &OwnershipState) -> Option<Ty>
         Expr::AssociatedCall { ty, function, args, span, .. } => {
             associated_call_ty(ty, function, args, *span, program, state)
         }
+        // The trait's signature says `Self::Item`, and only the checker knows
+        // what the parameter's bounds make of it.
+        Expr::MethodCall { receiver, .. } if is_type_param(receiver, program) => typed(),
         Expr::MethodCall { receiver, method, args, .. } => method_call_ty(receiver, method, args, program, state),
         Expr::Field { base, field, .. } => field_ty(base, field, program, state),
         Expr::Borrow { mutable, expr, span } => Some(Ty::Borrow {
@@ -5393,6 +5396,15 @@ fn for_iter_method(iterated: &Expr, program: &Program, state: &OwnershipState) -
         }
         _ => "into_iter",
     }
+}
+
+/// Whether the type of `expr`, or what it borrows, is a type parameter.
+fn is_type_param(expr: &Expr, program: &Program) -> bool {
+    let mut ty = used_type(expr, program);
+    while let Some(paco_types::Type::Borrow { ty: referent, .. }) = ty {
+        ty = Some(referent);
+    }
+    matches!(ty, Some(paco_types::Type::Generic(_)))
 }
 
 fn typed_type_name(expr: &Expr, program: &Program) -> Option<String> {

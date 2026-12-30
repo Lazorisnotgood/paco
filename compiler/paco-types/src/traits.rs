@@ -812,7 +812,13 @@ impl Program {
         let target = self.ty_from_ast(&block.target, &env, reporter);
         let is_default = paco_syntax::defaults::is_default_block(block);
         let Some(type_name) = target_type_name(&target).or_else(|| is_default.then(|| "Self".to_string())) else {
-            if target != Type::Error {
+            if own && matches!(target, Type::Borrow { .. }) {
+                let message = format!("`methods {}` cannot implement a trait", target.name());
+                reporter.push(
+                    Diagnostic::error("PACO-E0368", ty_span(&block.target), message)
+                        .with_note("a block names a type, not a borrow of it: a `&T` already has the methods of `T`"),
+                );
+            } else if target != Type::Error {
                 reporter.push(Diagnostic::error(
                     "PACO-E0310",
                     ty_span(&block.target),

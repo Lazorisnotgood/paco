@@ -1372,12 +1372,23 @@ fn discover_uses(
         if bound.insert(name, path.clone()).is_some_and(|other| other != path) {
             reporter.push(
                 Diagnostic::error("PACO-E1006", decl.span, format!("`{name}` already names another imported module"))
-                    .with_note(format!("give one of them another name: `use {} as ..`", decl.path.join("::"))),
+                    .with_note(format!("give one of them another name: `use {} as ..`", written_path(decl, sources))),
             );
         }
         uses.push(path);
     }
     Ok(uses)
+}
+
+/// The path of `decl` as the source writes it: `decl.path` doesn't say which
+/// separators were `::`, `/` or `.`.
+fn written_path(decl: &paco_syntax::ast::UseDecl, sources: &SourceMap) -> String {
+    let text = sources
+        .source(decl.span.file_id())
+        .and_then(|source| source.get(decl.span.start()..decl.span.end()))
+        .and_then(|text| text.strip_prefix("use"))
+        .unwrap_or_default();
+    text.split_whitespace().take_while(|word| *word != "as").collect()
 }
 
 fn discover_one(
@@ -1436,7 +1447,7 @@ fn discover_one(
     if !(if module_dir.is_some() { file_path.is_dir() } else { file_path.exists() }) {
         return Err(format!(
             "cannot find module `{}`: expected {} at `{}`",
-            use_path.join("::"),
+            written_path(decl, sources),
             if module_dir.is_some() { "a directory" } else { "a file" },
             file_path.display()
         ));
@@ -3642,17 +3653,17 @@ fn test_command(
     backend: BackendChoice,
     bench: bool,
 ) -> Result<DriverOutput, String> {
-    let project_dir = test_project_dir(path);
+    let searched = test_project_dir(path);
     let mut test_files = Vec::new();
-    collect_test_files(&project_dir, &mut test_files)?;
+    collect_test_files(&searched, &mut test_files)?;
     test_files.sort();
 
     let cache = run_cache();
     let compiler = compiler_identity();
     let mut cases: Vec<TestCaseReport> = Vec::new();
     for test_file in &test_files {
-        let (binary, names) = build_test_binary(test_file, &project_dir, backend, bench, &cache, &compiler)?;
-        cases.extend(run_one_test_file(&binary, names, test_file, &project_dir, filter.as_deref(), bench)?);
+        let (binary, names) = build_test_binary(test_file, &searched, backend, bench, &cache, &compiler)?;
+        cases.extend(run_one_test_file(&binary, names, test_file, &searched, filter.as_deref(), bench)?);
     }
 
     report_test_cases(cases, bench)
@@ -3664,7 +3675,7 @@ fn test_command(
 /// for tests. The project they belong to is `project_root`'s to find.
 fn test_project_dir(path: Option<PathBuf>) -> PathBuf {
     let path = path.unwrap_or_else(|| PathBuf::from("."));
-    if path.is_dir() { path } else { path.parent().unwrap_or(std::path::Path::new(".")).to_path_buf() }
+    if path.is_dir() { path } else { parent_dir(&path).to_path_buf() }
 }
 
 /// Every `_test.paco` file under `dir`, walked recursively (task 5.1: the
@@ -3689,14 +3700,15 @@ fn collect_test_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> Result<(
     Ok(())
 }
 
-/// Whether `test_file` is a `tests/<name>_test.paco` file (design.md's
-/// external-visibility mode) rather than a colocated `src/`-style one —
-/// decided by its path relative to `project_dir`'s first component, not
-/// its own file name, since `is_test_file` alone cannot tell the two
-/// modes apart.
-fn is_integration_test_file(test_file: &std::path::Path, project_dir: &std::path::Path) -> bool {
+/// Whether `test_file` is under the `tests/` of the project at `root`, and so
+/// sees only what is public, rather than next to the files it tests. The two
+/// may be written relative to different directories.
+fn is_integration_test_file(test_file: &std::path::Path, root: &std::path::Path) -> bool {
+    let (Ok(test_file), Ok(root)) = (fs::canonicalize(test_file), fs::canonicalize(or_current(root))) else {
+        return false;
+    };
     test_file
-        .strip_prefix(project_dir)
+        .strip_prefix(root)
         .ok()
         .and_then(|relative| relative.components().next())
         .is_some_and(|component| component.as_os_str() == "tests")
@@ -3845,7 +3857,7 @@ fn synthesize_test_main(names: &[String], should_panic: &[String], bench: bool) 
 /// run is not part of what is built, so a filter doesn't compile again.
 pub fn build_test_binary(
     test_file: &std::path::Path,
-    project_dir: &std::path::Path,
+    searched: &std::path::Path,
     backend: BackendChoice,
     bench: bool,
     cache: &cache::Cache,
@@ -3856,8 +3868,9 @@ pub fn build_test_binary(
     let ParsedFile { module, qualified_heads: heads, .. } = parse_file(test_file, &mut sources, &mut reporter)?;
     let names = test_function_names(&module, if bench { "bench" } else { "test" });
 
-    let colocated = !is_integration_test_file(test_file, project_dir);
-    let uses = if colocated { parent_dir(test_file) } else { project_dir };
+    let root = project_root(parent_dir(test_file)).unwrap_or_else(|| searched.to_path_buf());
+    let colocated = !is_integration_test_file(test_file, &root);
+    let uses = if colocated { parent_dir(test_file) } else { or_current(&root) };
     let project = project_root(uses);
     let mut key = debug_key(compiler, backend);
     key.settings.push(format!("{} colocated={colocated}", if bench { "bench" } else { "test" }));

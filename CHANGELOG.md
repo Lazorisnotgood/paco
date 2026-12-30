@@ -207,7 +207,6 @@ prints it.
 
 - The spec says what a release may change, and how the changelog announces it (§13,
   [#292](https://github.com/pacolang/paco/issues/292)).
-- **Breaking:** A `pub` function, method or field whose type mentions a private type is
 - **Breaking:** when `main` returns, the program waits for the tasks still running, where
   it used to end them without running their drops. `env::exit` still ends at once
   ([#277](https://github.com/pacolang/paco/issues/277)).
@@ -237,7 +236,7 @@ prints it.
 - A method's result also borrows each parameter that has the lifetime of `self`, as
   in `fn split<'a>(&'a self, sep: &'a string) -> SplitIter`
   ([#311](https://github.com/pacolang/paco/issues/311)).
-- A `pub` function, method or field whose type mentions a private type is
+- **Breaking:** A `pub` function, method or field whose type mentions a private type is
   `PACO-E0377`, and an `#[allow]` that doesn't name a lint is `PACO-E0378`
   ([#310](https://github.com/pacolang/paco/issues/310)).
 - `paco build --release` drops the symbol table and the runtime's debug
@@ -392,6 +391,40 @@ prints it.
 
 ### Fixed
 
+- `let (a, b) = channel(..)` calls the program's own `channel`, a function or a
+  variable, when it has one. It used to crash the compiler
+  ([#556](https://github.com/pacolang/paco/issues/556)).
+- `paco test tests` and `paco test tests/x_test.paco` compile the test as
+  `paco test` does from the project's directory, so its `use` paths resolve, and a
+  file name with no directory works
+  ([#560](https://github.com/pacolang/paco/issues/560)).
+- The note of `PACO-E1006` writes the path with the separators the `use` has, `/` for a
+  directory of the project
+  ([#548](https://github.com/pacolang/paco/issues/548)).
+- `methods &T: Trait` is `PACO-E0368`, as documented, and no longer `PACO-E0310`
+  ([#559](https://github.com/pacolang/paco/issues/559)).
+- On Windows, a stack overflow in a task that `main` started always prints its
+  message. On some processors the program ended without it
+  ([#581](https://github.com/pacolang/paco/issues/581)).
+- The items of a generic iterator are copied when their type is `Copy`
+  (`I: Iter<Item = i64>`). A `for` over one counted its variable as moved after
+  one use
+  ([#546](https://github.com/pacolang/paco/issues/546)).
+- Float literals take an exponent: `1.0e9`, `2.5e-3`, `1e-6`. One too large for
+  its type is `PACO-E0329`, where it was infinity
+  ([#547](https://github.com/pacolang/paco/issues/547)).
+- Generic arguments after `dyn` (`&dyn Source<i64>`) are read, and reported as
+  `PACO-E0362` like the trait without them. They were a parse error
+  ([#549](https://github.com/pacolang/paco/issues/549)).
+- A program can declare its own `print` or `spawn_blocking`, as any other name of
+  the prelude: the call checked against the prelude's, and could run it. One with
+  the name of a function the compiler uses inside, such as `int_to_string`,
+  crashed it
+  ([#557](https://github.com/pacolang/paco/issues/557)).
+- A `match` whose integer or `char` ranges hold every value of the type, such as
+  `0..=127` and `128..=255` on a `u8`, needs no `_` arm. One that leaves a few
+  values out names them, and an arm that earlier ones cover together is reported
+  ([#558](https://github.com/pacolang/paco/issues/558)).
 - A borrow is no longer lost when the program has a type with the name of a type
   parameter of the standard library or of another module, such as `struct T`: the
   program compiled and read freed memory. A type parameter with the name of a type of

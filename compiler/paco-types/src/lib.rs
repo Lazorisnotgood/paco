@@ -3801,11 +3801,11 @@ impl Program {
             Ty::Borrow { mutable, ty, .. } => Type::Borrow {
                 mutable: *mutable,
                 ty: Box::new(match ty.as_ref() {
-                    Ty::Dyn { trait_path, span } => self.dyn_trait(trait_path, *span, reporter),
+                    Ty::Dyn { trait_path, args, span } => self.dyn_trait(trait_path, args, *span, reporter),
                     ty => self.ty_from_ast_omitted(ty, generics, allow_omitted, reporter),
                 }),
             },
-            Ty::Dyn { trait_path, span } => {
+            Ty::Dyn { trait_path, span, .. } => {
                 reporter.push(boxes::unsized_dyn(&trait_path.join("::"), *span));
                 Type::Error
             }
@@ -3849,8 +3849,8 @@ impl Program {
         }
     }
 
-    /// The trait `dyn path` names, checked to fit a vtable.
-    fn dyn_trait(&self, path: &[String], span: Span, reporter: &mut Reporter) -> Type {
+    /// The trait `dyn path<args>` names, checked to fit a vtable.
+    fn dyn_trait(&self, path: &[String], args: &[Ty], span: Span, reporter: &mut Reporter) -> Type {
         let Some(name) = self.trait_key(path) else {
             let name = path.join("::");
             reporter.push(Diagnostic::error("PACO-E0349", span, format!("`{name}` is not a trait")));
@@ -3870,6 +3870,16 @@ impl Program {
                          `&mut self` receiver, no type parameters, and no `Self` outside the receiver",
                     ),
             );
+            return Type::Error;
+        }
+        if let Some(Ty::AssocBinding(assoc, ..)) = args.iter().find(|arg| matches!(arg, Ty::AssocBinding(..))) {
+            let message = format!("`dyn {name}` cannot fix the associated type `{assoc}`");
+            let note = "values of different types share a `dyn` type, and nothing in it says what each one's associated types are";
+            reporter.push(Diagnostic::error("PACO-E0362", span, message).with_note(note));
+            return Type::Error;
+        }
+        if !args.is_empty() {
+            self.check_generic_arity(&name, 0, args.len(), span, reporter);
             return Type::Error;
         }
         Type::Dyn(name)
@@ -3936,10 +3946,10 @@ impl Program {
         reporter: &mut Reporter,
     ) -> Type {
         let key = self.resolve_type_key(path);
-        if let [Ty::Dyn { trait_path, span }] = args
+        if let [Ty::Dyn { trait_path, args, span }] = args
             && self.owns_dyn(&key)
         {
-            return match self.dyn_trait(trait_path, *span, reporter) {
+            return match self.dyn_trait(trait_path, args, *span, reporter) {
                 Type::Error => Type::Error,
                 object => Type::Struct(key, vec![object]),
             };
@@ -5316,11 +5326,24 @@ fn infer_int_literal(
 }
 
 /// A float literal is `f64` unless the context expects another float width.
-fn infer_float_literal(expr: &Expr, context: &FunctionContext<'_>) -> Type {
-    match named::peek_hint(expr, context) {
-        Some(Type::Float(width)) => Type::Float(width),
-        _ => Type::Float(FloatWidth::F64),
+/// One that would round to infinity is an error.
+fn infer_float_literal(
+    expr: &Expr,
+    value: f64,
+    span: Span,
+    context: &FunctionContext<'_>,
+    reporter: &mut Reporter,
+) -> Type {
+    let width = match named::peek_hint(expr, context) {
+        Some(Type::Float(width)) => width,
+        _ => FloatWidth::F64,
+    };
+    if !width.round(value).is_finite() {
+        let name = if width == FloatWidth::F64 { "f64" } else { width.name() };
+        let message = format!("this float literal is too large for `{name}`");
+        reporter.push(Diagnostic::error("PACO-E0329", span, message));
     }
+    Type::Float(width)
 }
 
 /// Passes a tuple's expected element types on to its elements.
@@ -5590,7 +5613,7 @@ fn infer_expr_uncached(
         Expr::Array(items, span) => arrays::infer_literal(expr, items, *span, program, context, reporter),
         Expr::ArrayRepeat { value, len, .. } => arrays::infer_repeat(expr, value, len, program, context, reporter),
         Expr::Literal(Literal::Int(value), span) => infer_int_literal(expr, *value, *span, context, reporter),
-        Expr::Literal(Literal::Float(_), _) => infer_float_literal(expr, context),
+        Expr::Literal(Literal::Float(value), span) => infer_float_literal(expr, *value, *span, context, reporter),
         Expr::Literal(Literal::Bool(_), _) => Type::Bool,
         Expr::Literal(Literal::String(_), _) => Type::String,
         Expr::Literal(Literal::Char(_), _) => Type::Char,
@@ -6858,7 +6881,12 @@ impl Signature for TypeShapes<'_> {
             }
             // `&pat` matches what the borrow points to, so a borrow has its referent's constructors.
             Type::Borrow { ty, .. } => self.shape(ty),
-            Type::Int(_) | Type::Float(_) | Type::String | Type::Char => Shape::Open,
+            Type::Int(width) => {
+                let (min, max) = width.range();
+                Shape::Ints { min, max }
+            }
+            Type::Char => Shape::Chars,
+            Type::Float(_) | Type::String => Shape::Open,
             _ => Shape::Unknown,
         }
     }
@@ -7538,7 +7566,7 @@ fn infer_call(
         if !matches!(binding.ty, Type::Unknown | Type::Error) {
             return infer_value_call(call, callee, args, span, program, context, reporter);
         }
-    } else if name == "spawn_blocking" {
+    } else if name == "spawn_blocking" && !program.functions.contains_key(name) {
         return infer_spawn_blocking(args, span, program, context, reporter);
     } else if name == "panic" && !program.functions.contains_key(name) {
         if args.len() > 1 {
@@ -7549,7 +7577,7 @@ fn infer_call(
         return Type::Never;
     }
 
-    if name == "print" {
+    if name == "print" && !program.functions.contains_key(name) {
         if args.len() != 1 {
             reporter.push(Diagnostic::error(
                 "PACO-E0305",
@@ -11643,6 +11671,7 @@ fn warn_blocking_calls_on_worker(expr: &Expr, program: &Program, reporter: &mut 
     let mut finder = ExternCallFinder {
         extern_functions: &program.extern_functions,
         nonblocking_extern_functions: &program.nonblocking_extern_functions,
+        builtin_spawn_blocking: !program.functions.contains_key("spawn_blocking"),
         found: Vec::new(),
     };
     finder.visit_expr(expr);
@@ -11661,12 +11690,15 @@ fn warn_blocking_calls_on_worker(expr: &Expr, program: &Program, reporter: &mut 
 struct ExternCallFinder<'a> {
     extern_functions: &'a HashSet<String>,
     nonblocking_extern_functions: &'a HashSet<String>,
+    /// Whether `spawn_blocking` is the prelude's.
+    builtin_spawn_blocking: bool,
     found: Vec<(String, Span)>,
 }
 
 impl ast::Visit for ExternCallFinder<'_> {
     fn visit_expr(&mut self, expr: &Expr) {
         if let Expr::Call { callee, .. } = expr
+            && self.builtin_spawn_blocking
             && matches!(callee.as_ref(), Expr::Ident(name, _) if name == "spawn_blocking")
         {
             return;

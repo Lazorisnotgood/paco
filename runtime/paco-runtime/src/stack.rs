@@ -52,6 +52,7 @@ fn stack_size() -> usize {
 /// memory mapping left for one.
 pub fn new_stack() -> Stack {
     let size = stack_size();
+    crate::overflow::reserve_handler_stack();
     Stack::new(size).unwrap_or_else(|error| {
         crate::flush_stdout();
         eprintln!("fatal: could not create a task's stack ({size} bytes): {error}");
@@ -174,5 +175,13 @@ mod tests {
             assert_eq!(parse(invalid), Err(InvalidStackSize), "{invalid:?}");
         }
         assert!(parse(&usize::MAX.to_string()).is_ok(), "rounding does not overflow");
+    }
+
+    /// `main` is not a worker: it has no `ThreadGuard`, and it creates stacks.
+    #[cfg(windows)]
+    #[test]
+    fn a_stack_has_room_for_the_overflow_handler_whichever_thread_creates_it() {
+        let guaranteed = std::thread::spawn(|| new_stack().teb_fields().GuaranteedStackBytes).join().unwrap();
+        assert!(guaranteed >= crate::overflow::HANDLER_STACK as usize, "{guaranteed} bytes");
     }
 }

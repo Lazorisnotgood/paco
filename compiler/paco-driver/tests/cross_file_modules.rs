@@ -229,6 +229,23 @@ fn a_use_of_the_projects_own_path_loads_a_directory_as_one_module() {
     assert_eq!(output.stdout, "9\n");
 }
 
+/// The note is what the person writes next, so it has to name the module.
+#[test]
+fn two_directories_of_one_name_suggest_the_path_as_it_is_written() {
+    let util = "module util;\n\npub fn f() -> i64 {\n    1\n}\n";
+    let main = "module hello;\n\nuse hello/a/util;\nuse hello/b/util;\n\nfn main() {\n    print(util::f());\n}\n";
+    let dir =
+        project("same_directory_name", &[("a/util/util.paco", util), ("b/util/util.paco", util), ("main.paco", main)]);
+    let check = || run(Cli::try_parse_from(["paco", "check", dir.join("main.paco").to_str().unwrap()]).unwrap());
+
+    let error = check().unwrap_err();
+    assert!(error.contains("PACO-E1006"), "{error}");
+    assert!(error.contains("`use hello/b/util as ..`"), "{error}");
+
+    fs::write(dir.join("main.paco"), main.replace("hello/b/util;", "hello/b/util as other;")).unwrap();
+    check().unwrap_or_else(|error| panic!("the suggestion works: {error}"));
+}
+
 #[test]
 fn a_file_declaring_another_module_than_its_directorys_is_an_error() {
     let dir = project(
