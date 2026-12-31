@@ -98,6 +98,24 @@ CI-enforced — a retired library simply stops being listed as official, and
 existing imports keep resolving to the tag they were pinned to
 ([RFC 0014, packages](https://github.com/pacolang/rfcs/blob/main/text/0014-packages.md): decentralized, no registry to remove an entry from).
 
+## Every official library today
+
+| Library | What it does |
+|---------|--------------|
+| [`tensor`](https://github.com/pacolang/tensor) | `Tensor`, its operations and derivatives |
+| [`math`](https://github.com/pacolang/math) | `Matrix` and `DataFrame`, built on `tensor` |
+| [`blas`](https://github.com/pacolang/blas) | Optional binding to the system `libblas`, for `tensor` |
+| [`toml`](https://github.com/pacolang/toml) | Reads and writes TOML 1.0 |
+| [`json`](https://github.com/pacolang/json) | Reads and writes JSON (RFC 8259) |
+| [`cli`](https://github.com/pacolang/cli) | Options, arguments, subcommands and help of a command-line program |
+
+`toml`, `json` and `cli` are the formats and the command line that the compiler
+needs once it is written in Paco
+([#386](https://github.com/pacolang/paco/issues/386)). They are libraries and
+not `stdlib` modules because none of the admission reasons above applies to
+them, and because a library can release a breaking version to fix its API while
+`stdlib` can't.
+
 ## Dependency rules
 
 - The compiler and runtime never depend on or name a library type. This is the
