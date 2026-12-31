@@ -8,6 +8,8 @@ prints it.
 
 ## [Unreleased]
 
+## [0.1.0-rc.1] - 2027-01-01
+
 ### Added
 
 - `#[deprecated("why")]` and `#[deprecated(replace = "new_name")]` on a function, a
@@ -1031,4 +1033,5 @@ Open in the First beta milestone when this release was cut:
 - The TCP API can't report an error: a busy port panics with no location
   ([#189](https://github.com/pacolang/paco/issues/189)).
 
+[0.1.0-rc.1]: https://github.com/pacolang/paco/releases/tag/v0.1.0-rc.1
 [0.1.0-beta.1]: https://github.com/pacolang/paco/releases/tag/v0.1.0-beta.1

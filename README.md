@@ -171,6 +171,8 @@ An editor or agent can use the [diagnostic code](docs/diagnostics/README.md) and
 | Area | Libraries |
 | --- | --- |
 | Data formats | [JSON](https://github.com/pacolang/json) · [TOML](https://github.com/pacolang/toml) |
+| Web | [HTTP](https://github.com/pacolang/http) |
+| Command line | [CLI](https://github.com/pacolang/cli) |
 | Numerical computing | [Tensor](https://github.com/pacolang/tensor) · [Math](https://github.com/pacolang/math) |
 
 The [ecosystem guide](docs/ecosystem.md) explains how libraries are versioned separately from the compiler.

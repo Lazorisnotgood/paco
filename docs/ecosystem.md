@@ -102,6 +102,7 @@ existing imports keep resolving to the tag they were pinned to
 | [`toml`](https://github.com/pacolang/toml) | Reads and writes TOML 1.0 |
 | [`json`](https://github.com/pacolang/json) | Reads and writes JSON (RFC 8259) |
 | [`cli`](https://github.com/pacolang/cli) | Options, arguments, subcommands and help of a command-line program |
+| [`http`](https://github.com/pacolang/http) | HTTP/1.1 server and client |
 
 `toml`, `json` and `cli` are the formats and the command line that the compiler
 needs once it is written in Paco

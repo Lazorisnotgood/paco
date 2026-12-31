@@ -170,6 +170,8 @@ Um editor ou agente pode usar o [código do diagnóstico](docs/diagnostics/READM
 | Área | Bibliotecas |
 | --- | --- |
 | Formatos de dados | [JSON](https://github.com/pacolang/json) · [TOML](https://github.com/pacolang/toml) |
+| Web | [HTTP](https://github.com/pacolang/http) |
+| Linha de comando | [CLI](https://github.com/pacolang/cli) |
 | Computação numérica | [Tensor](https://github.com/pacolang/tensor) · [Math](https://github.com/pacolang/math) |
 
 O [guia do ecossistema](docs/ecosystem.md) explica como as bibliotecas são versionadas separadamente do compilador.
