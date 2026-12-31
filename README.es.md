@@ -18,6 +18,7 @@
   <a href="https://pacolang.org/">Sitio web</a> ·
   <a href="https://pacolang.org/docs/">Documentación</a> ·
   <a href="https://github.com/pacolang/examples">Ejemplos</a> ·
+  <a href="CONTRIBUTING.md">Contribuir</a> ·
   <a href="docs/design/spec.md">Especificación</a> ·
   <a href="CHANGELOG.md">Novedades</a>
 </p>
