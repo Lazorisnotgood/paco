@@ -825,16 +825,15 @@ status = "active"
 lint = false
 
 [E0901]
-message_template = "`use std::{module}` is deprecated; replace it with `use {library};` (the `{new_module}::` qualifier)"
-severity = "warning"
+message_template = "`use stdlib::{module}` has moved to `{library}`; replace it with `use {library};` (the `{new_module}::` qualifier)"
+severity = "error"
 explanation = """
-`std::numerics`, `std::math` and `std::blas` moved out of the compiler into their own libraries, one repository \
-per module: `github.com/pacolang/tensor` (renamed from `numerics`), `github.com/pacolang/math` and \
-`github.com/pacolang/blas`. During the transition window the old `use std::<module>` line still resolves — \
-bound to the same qualifier as before — as long as `paco.mod` declares that module's library, but is \
-deprecated: `paco fix` migrates it automatically."""
-cause = "A file writes `use std::numerics`, `use std::math` or `use std::blas`, and `paco.mod` declares that module's library."
-fix = "Run `paco fix`, or replace the `use` line with the library path yourself."
+`stdlib::numerics`, `stdlib::math` and `stdlib::blas` moved out of the compiler into their own libraries, one \
+repository per module: `github.com/pacolang/tensor` (renamed from `numerics`), `github.com/pacolang/math` and \
+`github.com/pacolang/blas`. The old path no longer resolves. `paco fix` rewrites the import, the qualifiers and \
+the calls that changed name."""
+cause = "A file writes `use stdlib::numerics`, `use stdlib::math` or `use stdlib::blas`, and its `paco.mod` declares that module's library, or it has no `paco.mod`."
+fix = "Run `paco fix`, or replace the `use` line with the library path yourself. A program with no `paco.mod` needs one first: `paco mod init <name>`."
 spec_ref = "openspec/changes/extract-domain-libraries/specs/compiler/module-loading/spec.md"
 adr_ref = "https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md"
 introduced_in = "extract-domain-libraries"
@@ -842,18 +841,15 @@ status = "active"
 lint = false
 
 [E0902]
-message_template = "`use std::{module}` has moved to `{library}`; add `use {library};` and run `paco get {library}`"
+message_template = "`use stdlib::{module}` has moved to `{library}`, which `paco.mod` does not declare"
 severity = "error"
 explanation = """
-`std::numerics`, `std::math` and `std::blas` moved out of the compiler into their own libraries, one repository \
-per module: `github.com/pacolang/tensor` (renamed from `numerics`), `github.com/pacolang/math` and \
-`github.com/pacolang/blas`. A project with a `paco.mod` that does not declare the moved module's library gets \
-this error, naming the replacement line and the command that adds the dependency, rather than silently \
-resolving to the old `std` file. A project with no `paco.mod` at all is unaffected by this error (it keeps \
-resolving to the old `std` file with only the `PACO-E0901` deprecation warning) — `paco.mod`'s absence is not \
-itself grounds for this diagnostic, only an explicit `paco.mod` that omits the dependency is."""
-cause = "A file writes `use std::numerics`, `use std::math` or `use std::blas`, the project has a `paco.mod`, and that `paco.mod` does not declare that module's library."
-fix = "Run `paco get`, naming the library the diagnostic points to, or run `paco fix` to do that and rewrite the `use` line."
+`stdlib::numerics`, `stdlib::math` and `stdlib::blas` moved out of the compiler into their own libraries, one \
+repository per module: `github.com/pacolang/tensor` (renamed from `numerics`), `github.com/pacolang/math` and \
+`github.com/pacolang/blas`. A project whose `paco.mod` does not declare the library gets this error. `paco fix` \
+adds the dependency and rewrites the import."""
+cause = "A file writes `use stdlib::numerics`, `use stdlib::math` or `use stdlib::blas`, and the project's `paco.mod` does not declare that module's library."
+fix = "Run `paco fix`, which adds the dependency and rewrites the `use` line, then `paco get`."
 spec_ref = "openspec/changes/extract-domain-libraries/specs/compiler/module-loading/spec.md"
 adr_ref = "https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md"
 introduced_in = "extract-domain-libraries"
@@ -867,10 +863,10 @@ explanation = """
 `Tensor` moved out of the compiler into its own library, `github.com/pacolang/tensor` (renamed from \
 `numerics`); the compiler itself knows no tensor type (design.md's "the compiler knows no tensor" decision). A \
 bare `Tensor`, or a `tensor::`/`numerics::` path, with no import providing it most likely means this library, \
-so the error suggests the import (and, if `paco.mod` does not declare the dependency yet, the `paco get` \
-command) rather than the compiler's ordinary "type is not supported yet" message."""
+so the error suggests the import (and, if `paco.mod` does not declare the dependency yet, the line that \
+does) rather than the compiler's ordinary "type is not supported yet" message."""
 cause = "A file names `Tensor`, bare or through a `tensor::`/`numerics::` path, and no import in that file provides it."
-fix = "Add `use github.com/pacolang/tensor;`; if `paco.mod` does not declare the dependency, run `paco get github.com/pacolang/tensor` first."
+fix = "Add `use github.com/pacolang/tensor;`; if `paco.mod` does not declare the dependency, add `\"github.com/pacolang/tensor\" = \"v0.1.0-rc.1\"` to its `[dependencies]` and run `paco get`."
 spec_ref = "openspec/changes/extract-domain-libraries/specs/compiler/module-loading/spec.md"
 adr_ref = "https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md"
 introduced_in = "extract-domain-libraries"
@@ -881,11 +877,11 @@ lint = false
 message_template = "module `{name}` is not imported in this file; add a `use` declaration for it"
 severity = "error"
 explanation = """
-A qualified name (`math::Matrix`) resolves only through a module this file \
+A qualified name (`io::write`) resolves only through a module this file \
 imports itself. A module that is imported by one of this file's imports lends \
 its types to the signatures that mention them, but its name is not bound here."""
 cause = "A path is qualified by a module that only another imported module brings in."
-fix = "Add `use` for that module (for example `use std::math`) to this file."
+fix = "Add `use` for that module (for example `use stdlib::io`) to this file."
 spec_ref = "docs/design/spec.md"
 adr_ref = "https://github.com/pacolang/rfcs/blob/main/text/0012-modules-and-visibility.md"
 introduced_in = "phase-13"

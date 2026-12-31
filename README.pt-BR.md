@@ -162,7 +162,7 @@ Um editor ou agente pode usar o [código do diagnóstico](docs/diagnostics/READM
 ## Explore o Paco
 
 - [Execute um servidor HTTP](tests/conformance/programs/http_server/input.paco) que inicia uma tarefa por conexão.
-- [Acompanhe uma multiplicação de matrizes](tests/conformance/numerics/tensor_matmul/input.paco) com tamanho de lote dinâmico e dimensões fixas de entrada e saída.
+- [Acompanhe uma multiplicação de matrizes](https://github.com/pacolang/tensor/blob/main/src/tensor_matmul_test.paco) com tamanho de lote dinâmico e dimensões fixas de entrada e saída.
 - [Calcule uma constante durante a compilação](tests/conformance/comptime/constant_every_command/input.paco) com a mesma função que você pode chamar em tempo de execução.
 
 [Explore os exemplos no site](https://pacolang.org/#examples) · [Acompanhe o cálculo em tempo de compilação](https://pacolang.org/#comptime)

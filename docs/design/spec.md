@@ -2603,7 +2603,7 @@ always has the same shape:
 ```paco
 module nn;
 
-use stdlib::math;
+use stdlib::string;
 use example.com/team/tensor as tensor;
 
 pub const EPS: f32 = 1e-6;
@@ -2700,12 +2700,11 @@ problem the language creates.
 Not in the prelude, and imported like anything else: `Duration` (`stdlib::time`),
 I/O (`stdlib::io`), the file system (`stdlib::fs`), other programs
 (`stdlib::process`), the program's own environment (`stdlib::env`), paths
-(`stdlib::path`), TCP sockets (`stdlib::net`), maths (`stdlib::math`), gradients
+(`stdlib::path`), TCP sockets (`stdlib::net`), gradients
 (`stdlib::autodiff`), `task::cancelled` (`stdlib::task`) and `mem::replace` (`stdlib::mem`). `stdlib::net` provides `listen`, `Listener::accept` and
 `connect` over the same `Stream`; `connect` accepts an IPv4 or IPv6 literal or a
-DNS name. `Tensor` (`stdlib::numerics`), `Matrix` and `DataFrame` (`stdlib::math`) still ship inside
-`stdlib` today, but are marked for extraction to official libraries outside `stdlib`
-(`github.com/pacolang/tensor`, `github.com/pacolang/math`) — [RFC 0015, standard library scope](https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md), keeps them
+DNS name. `Tensor`, `Matrix` and `DataFrame` are in official libraries outside `stdlib`
+(`github.com/pacolang/tensor`, `github.com/pacolang/math`): [RFC 0015, standard library scope](https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md), keeps them
 unprivileged, and a prelude entry is a privilege; see `docs/ecosystem.md` for
 the admission criteria and the target organization. The one marker trait the
 compiler satisfies natively for them, `Numeric`, is in the prelude with the

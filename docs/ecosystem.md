@@ -61,21 +61,15 @@ them is a reason to keep a specific type in `stdlib`.
 | `dims` | `stdlib/dims.paco` | 1 | `Shaped` and `DimError` are hardcoded by name in `paco-types` (the named-dimension diagnostics, e.g. `PACO-E0345`, name `Shaped` directly); `dim`/`with_dims`/`as_dims`/`assume_dims`/`erase_dims` are the fixed intrinsic set `paco-mir`'s lowering recognizes ([RFC 0020, shape generics](https://github.com/pacolang/rfcs/blob/main/text/0020-shape-generics.md)). Only `witness`'s implementation is ordinary Paco code — the trait and intrinsics it supports are not. |
 | `autodiff` | `stdlib/autodiff.paco` | 1 | `grad` carries the literal `#[builtin(grad)]` attribute ([RFC 0021, automatic differentiation](https://github.com/pacolang/rfcs/blob/main/text/0021-automatic-differentiation.md)). |
 | `test` | `stdlib/test.paco` | 1 | Every assertion (`assert`, `assert_eq`, `assert_ne`, `assert_true`, `assert_false`, `assert_some`, `assert_none`, `assert_ok`, `assert_err`) carries its own `#[builtin(name)]` attribute; the compiler replaces the call, not the written body. |
-| `numerics` | `stdlib/numerics.paco` | — | **Marked for extraction.** `Tensor` and `ShapeError` satisfy none of reasons 1–4; the compiler's const-generic shape checking works on any type. Moves to `pacolang/tensor`. |
-| `math` | `stdlib/math.paco` | — | **Marked for extraction.** `Matrix`, `DataFrame` and `Schema` satisfy none of reasons 1–4 ([RFC 0015, standard library scope](https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md)). Moves to `pacolang/math`. |
-| `blas` | `stdlib/blas.paco` | — | **Marked for extraction.** An `extern "C"` binding to the system `libblas` — reason 3's structural form is present, but the binding exists only to serve `Matrix`, which is itself leaving; forcing dynamic linking on every program that merely imports `stdlib::math` is exactly what [RFC 0015, standard library scope](https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md), stops. Moves to `pacolang/blas`. |
 
 `scripts/check_std_scope.py` verifies this table's module set matches the real
 `stdlib/` tree (every `.paco` file directly under `stdlib/` by its file stem, plus
 `core` for the whole `stdlib/core/` directory) in both directions, and that no
 `.paco` file under `stdlib/` contains a `use` of anything other than `stdlib::...`.
 
-The static-link CI job builds a program importing every module in this table
-**except** the ones marked "marked for extraction" above, with `--link static`,
-proving none of the modules that are staying introduces a dynamic-linking
-requirement (`extern` blocks make `--link static` a compile error, PACO-E0804).
-When `numerics`, `math` and `blas` leave `stdlib/`, drop their rows from this
-table; the job's exclusion list then shrinks to nothing.
+The static-link CI job builds a program importing every module in this table with
+`--link static`, proving none of them introduces a dynamic-linking requirement
+(`extern` blocks make `--link static` a compile error, PACO-E0804).
 
 ## Official library admission
 

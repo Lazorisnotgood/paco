@@ -205,6 +205,11 @@ prints it.
 
 ### Changed
 
+- **Breaking:** `stdlib::numerics`, `stdlib::math` and `stdlib::blas` are the libraries
+  `github.com/pacolang/tensor`, `github.com/pacolang/math` and `github.com/pacolang/blas`,
+  and no longer ship with paco. The old import is an error that names the new one
+  (`PACO-E0901`, `PACO-E0902`), and `paco fix` rewrites a project that has it
+  ([#480](https://github.com/pacolang/paco/issues/480)).
 - The spec says what a release may change, and how the changelog announces it (§13,
   [#292](https://github.com/pacolang/paco/issues/292)).
 - **Breaking:** when `main` returns, the program waits for the tasks still running, where

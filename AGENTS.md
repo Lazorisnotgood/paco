@@ -96,12 +96,8 @@ library's public signature needing it) — see `docs/ecosystem.md`, governed by
 [RFC 0015, standard library scope](https://github.com/pacolang/rfcs/blob/main/text/0015-standard-library-scope.md).
 Domain libraries — `Tensor`, `Matrix`, `DataFrame`, BLAS — are imported by
 their full path (`use github.com/pacolang/tensor`), fetched with `paco get`,
-and versioned independently of the compiler. `stdlib/numerics.paco`,
-`stdlib/math.paco` and `stdlib/blas.paco` still ship inside this repository
-today but are marked for extraction to `pacolang/tensor`, `pacolang/math` and
-`pacolang/blas` — write new domain code as if it already lived in a library:
-never add a compiler feature, a diagnostic, or a `stdlib` module because it
-happens to be useful for one type.
+and versioned independently of the compiler. Never add a compiler feature, a
+diagnostic, or a `stdlib` module because it happens to be useful for one type.
  
 ## 4. House rules
  
@@ -243,7 +239,7 @@ command is in `docs/compiler/architecture.md` §17.3.
 ```paco
 module nn;
 
-use stdlib::math;
+use stdlib::string;
 use example.com/team/tensor as tensor;
 
 pub const EPS: f32 = 1e-6;
