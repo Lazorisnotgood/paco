@@ -11,9 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// How a paco without the `llvm` feature rejects code only LLVM compiles.
 pub const LLVM_MISSING: &str = "the LLVM backend (`paco build --release`) is not built in";
 
-/// How `paco-link` reports a missing `extern` library: on hosts with no
-/// vendor-provided BLAS (Windows has none; macOS gets it from the SDK,
-/// Linux from `libblas-dev`), `stdlib::blas` programs hit this.
+/// How `paco-link` reports an `extern` library this host doesn't have.
 pub const LIBRARY_MISSING: &str = "PACO-E0803";
 
 const BUILD_LEGS: [(&str, bool, BackendChoice, LinkChoice); 8] = [

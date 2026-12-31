@@ -154,11 +154,9 @@ pub enum Commands {
         #[command(subcommand)]
         command: ModCommands,
     },
-    /// Rewrites `use stdlib::numerics`/`stdlib::math`/`stdlib::blas` (and the
-    /// `numerics::`/`.add`/`.sub`/`.mul` call sites their move affects) to
-    /// their own library — `github.com/pacolang/tensor`, `.../math` or
-    /// `.../blas` — and adds it to `paco.mod` (`extract-domain-libraries`
-    /// task 4.3).
+    /// Rewrites `use stdlib::numerics`, `stdlib::math` and `stdlib::blas`, which
+    /// are libraries now, and the calls their move affects, and adds each
+    /// library to `paco.mod`.
     Fix {
         /// The `paco.mod` file to read; defaults to `paco.mod` in the
         /// current directory.
@@ -909,12 +907,9 @@ fn use_path_to_file(path: &[String], base_dir: &std::path::Path) -> PathBuf {
     result
 }
 
-/// `stdlib::numerics`/`stdlib::math`/`stdlib::blas` have each moved to
-/// their own single-module library, one repository per module
-/// (`extract-domain-libraries`); each pair is `(old std qualifier, new
-/// module name)`. `numerics` is the only one that renames (to `tensor`,
-/// its repository's name) — `math` and `blas` keep their name in their
-/// own library and repository.
+/// The modules that left `stdlib` for a library of their own, as `(old
+/// `stdlib` name, library name)`. The old path is an error that names the new
+/// one, and `paco fix` rewrites it.
 const MOVED_STD_MODULES: &[(&str, &str)] = &[("numerics", "tensor"), ("math", "math"), ("blas", "blas")];
 
 /// `new_module`'s own repository's domain-path segments
@@ -948,73 +943,32 @@ fn declares_library_module(project: Option<&Result<ProjectManifest, String>>, ne
     })
 }
 
-/// Whether `entry_dir` is `stdlib_root()` itself (or under it) — i.e.
-/// this compile is checking/building a `stdlib` file directly (`paco check
-/// stdlib/blas.paco`, `check_std::every_std_module_checks_cleanly`), not a
-/// user program. `stdlib/math.paco` and `stdlib/blas.paco` still `use
-/// stdlib::numerics`/`use stdlib::math` internally, unchanged, while they still
-/// physically live in `stdlib/` (`extract-domain-libraries` tasks 3.1/3.3
-/// haven't moved them out yet) — the alias table exists for *user* code
-/// migrating away from `stdlib::numerics`, never for `stdlib`'s own
-/// composition, so it does not apply here at all.
-fn entry_is_within_stdlib(entry_dir: &std::path::Path) -> bool {
-    let (Ok(entry_dir), Ok(std_root)) = (entry_dir.canonicalize(), stdlib_root().canonicalize()) else {
-        return false;
-    };
-    entry_dir.starts_with(&std_root)
-}
-
-/// Resolves an old `use stdlib::numerics`/`stdlib::math`/`stdlib::blas` line during
-/// the transition window (`extract-domain-libraries` design.md's "alias
-/// table" and its migration-plan step 3, tasks.md task 4.4): with
-/// `paco.mod` declaring `new_module`'s own repository, this resolves to
-/// the library with a deprecation warning; with a `paco.mod` present that
-/// does *not* declare it, this is a build error naming the replacement
-/// line and `paco get` (the spec delta's "Old import without the
-/// dependency" scenario, which is phrased in terms of an existing
-/// `paco.mod`); with **no `paco.mod` at all**, task 4.4's own release
-/// scenario ("a program with the old import and no manifest still builds
-/// and warns") keeps resolving straight to the still-present `stdlib` file,
-/// with the same deprecation warning — this is what step 3's "keeping
-/// `stdlib/numerics.paco`... in place" is *for*: every program without a
-/// manifest (the overwhelming majority of existing, not-yet-migrated
-/// code, including this compiler's own pre-4.1 test suite) is otherwise
-/// unaffected by this release, exactly like an unmoved `stdlib` module. The
-/// bound qualifier stays the old name either way (`discover_one`'s caller
-/// binds `use_path.last()`, still `numerics`/`math`/`blas`); only the
-/// file this resolves to (and, for the `paco.mod`-present-but-undeclared
-/// case, whether it resolves at all) changes.
-fn resolve_moved_std_module(
+/// The error for a `use stdlib::<old_module>` of a module that is now a library:
+/// `PACO-E0902` when a `paco.mod` exists and doesn't declare the library, and
+/// `PACO-E0901` otherwise.
+fn moved_std_module_error(
     old_module: &str,
     new_module: &str,
     use_span: Span,
-    ctx: &DiscoveryContext<'_>,
-    sources: &SourceMap,
-    reporter: &mut Reporter,
-) -> Result<(PathBuf, Option<String>), String> {
-    if entry_is_within_stdlib(ctx.entry_dir) {
-        return Ok((use_path_to_file(&["stdlib".to_string(), old_module.to_string()], ctx.entry_dir), None));
-    }
+    project: Option<&Result<ProjectManifest, String>>,
+) -> Diagnostic {
     let library_path = library_module_path(new_module);
-    let library_line = format!("use {library_path};");
-    if ctx.project.is_some() && !declares_library_module(ctx.project, new_module) {
-        reporter.push(Diagnostic::error(
-            "PACO-E0902",
-            use_span,
-            format!("`use stdlib::{old_module}` has moved to `{library_path}`; add `{library_line}` and run `paco get {library_path}`"),
-        ));
-        return Err(emit(reporter, sources));
+    let moved = format!("`use stdlib::{old_module}` has moved to `{library_path}`");
+    if project.is_some() && !declares_library_module(project, new_module) {
+        return Diagnostic::error("PACO-E0902", use_span, format!("{moved}, which `paco.mod` does not declare"))
+            .with_note("run `paco fix` to declare it and rewrite this line, then `paco get` to fetch it");
     }
-    reporter.push(Diagnostic::new(
+    let note = if project.is_some() {
+        "run `paco fix` to rewrite it"
+    } else {
+        "a library needs a `paco.mod`: run `paco mod init <name>`, then `paco fix` and `paco get`"
+    };
+    Diagnostic::error(
         "PACO-E0901",
-        Severity::Warning,
         use_span,
-        format!("`use stdlib::{old_module}` is deprecated; replace it with `{library_line}` (the `{new_module}::` qualifier)"),
-    ));
-    if ctx.project.is_none() {
-        return Ok((use_path_to_file(&["stdlib".to_string(), old_module.to_string()], ctx.entry_dir), None));
-    }
-    resolve_domain_use_path(ctx.project, &library_domain_segments(new_module)).map(|(file, key)| (file, Some(key)))
+        format!("{moved}; replace it with `use {library_path};` (the `{new_module}::` qualifier)"),
+    )
+    .with_note(note)
 }
 
 /// `PACO-E0306` ("type is not supported yet: {path}") whose unresolved
@@ -1042,7 +996,9 @@ fn apply_tensor_missing_library_hint(reporter: &mut Reporter, project: Option<&R
         let mut hint =
             Diagnostic::error("PACO-E0903", span, format!("cannot find `Tensor`; add `use {library_path};`"));
         if !declared {
-            hint = hint.with_note(format!("run `paco get {library_path}` to add the dependency"));
+            hint = hint.with_note(format!(
+                "add `\"{library_path}\" = \"{LIBRARY_DEFAULT_VERSION}\"` to `[dependencies]` in `paco.mod` and run `paco get`"
+            ));
         }
         *diagnostic = hint;
     }
@@ -1076,7 +1032,7 @@ fn apply_stdlib_method_hint(reporter: &mut Reporter) {
 
 /// `(type, method)` for every `pub` method of a `methods` block in a
 /// `stdlib` module, mapped to that module. The prelude (`core/`) is always
-/// in scope and the moved modules are libraries now, so neither is listed.
+/// in scope, so it is not listed.
 fn stdlib_methods() -> HashMap<(String, String), String> {
     let mut defined_in = HashMap::new();
     let Ok(entries) = fs::read_dir(stdlib_root()) else { return defined_in };
@@ -1084,9 +1040,7 @@ fn stdlib_methods() -> HashMap<(String, String), String> {
     files.sort();
     for file in files {
         let Some(name) = file.file_stem().and_then(|stem| stem.to_str()) else { continue };
-        if file.extension().and_then(|extension| extension.to_str()) != Some("paco")
-            || MOVED_STD_MODULES.iter().any(|(old, _)| *old == name)
-        {
+        if file.extension().and_then(|extension| extension.to_str()) != Some("paco") {
             continue;
         }
         let Some(module) = parse_file_quietly(&file) else { continue };
@@ -1380,6 +1334,13 @@ fn discover_uses(
     Ok(uses)
 }
 
+/// The path of a `use` line as its file writes it, such as `github.com/pacolang/tensor`.
+fn written_use_path(decl: &paco_syntax::ast::UseDecl, sources: &SourceMap) -> String {
+    let text = sources.source(decl.span.file_id()).and_then(|text| text.get(decl.span.start()..decl.span.end()));
+    let written = text.unwrap_or("").trim_start_matches("use").trim_start();
+    written.split(|c: char| c.is_whitespace() || c == ';').next().unwrap_or("").to_string()
+}
+
 /// The `use` path to print in a fix suggestion, written the way the user must
 /// write it: `::` for plain paths and `/` for domain-shaped paths such as a
 /// project's own subdirectory (`use dup/b/util as ..`), per spec §13.
@@ -1444,11 +1405,14 @@ fn discover_one(
     let (file_path, dependency) = match (&module_dir, decl.kind) {
         (Some(dir), _) => (dir.clone(), None),
         (None, UsePathKind::Plain) => match moved_std_module(use_path) {
-            Some((old, new)) => resolve_moved_std_module(old, new, decl.span, ctx, sources, reporter)?,
+            Some((old, new)) => {
+                reporter.push(moved_std_module_error(old, new, decl.span, ctx.project));
+                return Err(emit(reporter, sources));
+            }
             None => (use_path_to_file(use_path, ctx.entry_dir), None),
         },
         (None, UsePathKind::Domain) => {
-            let (file, dependency) = resolve_domain_use_path(ctx.project, use_path)?;
+            let (file, dependency) = resolve_domain_use_path(ctx.project, use_path, &written_use_path(decl, sources))?;
             (file, Some(dependency))
         }
     };
@@ -1677,21 +1641,22 @@ fn declared_module(source: &str) -> Option<String> {
 fn resolve_domain_use_path(
     project: Option<&Result<ProjectManifest, String>>,
     path: &[String],
+    written: &str,
 ) -> Result<(PathBuf, String), String> {
-    let joined = path.join(".");
-    let not_fetched = || {
+    let undeclared = || {
         format!(
-            "cannot resolve domain-shaped `use {joined}`: no matching entry in `paco.mod` (add one and run `paco get`), \
-             or it has not been fetched yet (run `paco get`)"
+            "cannot find `{written}`, which this program or a library it uses imports: \
+             add it to `[dependencies]` in `paco.mod` and run `paco get`"
         )
     };
+    let not_fetched = || format!("cannot find `{written}`: `paco.mod` declares it, so run `paco get` to fetch it");
     let project = match project {
-        None => return Err(not_fetched()),
-        Some(Err(error)) => return Err(format!("cannot resolve domain-shaped `use {joined}`: {error}")),
+        None => return Err(undeclared()),
+        Some(Err(error)) => return Err(format!("cannot find `{written}`: {error}")),
         Some(Ok(project)) => project,
     };
     let Some((dependency, remainder)) = manifest::longest_prefix_match(&project.manifest.dependencies, path) else {
-        return Err(not_fetched());
+        return Err(undeclared());
     };
     let (dependency_path, source) = dependency;
     let last_declared_segment =
@@ -1712,11 +1677,11 @@ fn resolve_domain_use_path(
     if !cache_dir.is_dir() {
         return Err(not_fetched());
     }
-    let actual_commit = git::resolve_ref(&cache_dir, "HEAD")
-        .map_err(|error| format!("cannot resolve domain-shaped `use {joined}`: {error}"))?;
+    let actual_commit =
+        git::resolve_ref(&cache_dir, "HEAD").map_err(|error| format!("cannot find `{written}`: {error}"))?;
     if actual_commit != locked.commit {
         return Err(format!(
-            "cannot resolve domain-shaped `use {joined}`: the cached copy of `{dependency_path}` is at commit `{actual_commit}`, \
+            "cannot find `{written}`: the cached copy of `{dependency_path}` is at commit `{actual_commit}`, \
              but paco.lock expects `{}`; run `paco get`",
             locked.commit
         ));
@@ -3253,10 +3218,7 @@ fn run_mod_tidy(path: Option<PathBuf>) -> Result<DriverOutput, String> {
             if undeclared.insert(used_path) {
                 push_dependency(written, None, "added");
             }
-            stdout.push_str(&format!(
-                "undeclared dependency: `use {}` has no matching paco.mod entry\n",
-                used_path.join(".")
-            ));
+            stdout.push_str(&format!("undeclared dependency: `use {written}` has no matching paco.mod entry\n"));
         }
     }
     Ok(DriverOutput { stdout, stderr: String::new() })
@@ -3291,10 +3253,7 @@ fn collect_domain_use_paths(dir: &std::path::Path, out: &mut Vec<(Vec<String>, S
             if let Item::Use(decl) = item
                 && decl.kind == UsePathKind::Domain
             {
-                let text = sources.source(file_id).and_then(|text| text.get(decl.span.start()..decl.span.end()));
-                let written = text.unwrap_or("").trim_start_matches("use").trim_start();
-                let written = written.split(|c: char| c.is_whitespace() || c == ';').next().unwrap_or("");
-                out.push((decl.path.clone(), written.to_string()));
+                out.push((decl.path.clone(), written_use_path(decl, &sources)));
             }
         }
     }
@@ -3306,16 +3265,11 @@ fn collect_domain_use_paths(dir: &std::path::Path, out: &mut Vec<(Vec<String>, S
 /// (docs/ecosystem.md, "Versioning").
 const LIBRARY_DEFAULT_VERSION: &str = "v0.1.0-rc.1";
 
-/// `paco fix` (`extract-domain-libraries` task 4.3): rewrites every moved
-/// `use stdlib::numerics`/`stdlib::math`/`stdlib::blas` line under the package to
-/// its own library's replacement (keeping any `as` alias); for an
-/// unaliased `stdlib::numerics`, also rewrites `numerics::` path segments
-/// to `tensor::`; rewrites `.add`/`.sub`/`.mul` calls whose receiver's
-/// type-checked static type is `Tensor` to
-/// `.checked_add`/`.checked_sub`/`.checked_mul`; and adds a dependency to
-/// `paco.mod` for each moved module some file actually used. Idempotent:
-/// nothing left to rewrite (already-migrated files, an already-declared
-/// dependency) changes nothing on a second run.
+/// `paco fix`: rewrites every `use` of a module that left `stdlib` to its
+/// library, keeping an `as` alias, and the `numerics::` qualifier to `tensor::`;
+/// rewrites `.add`/`.sub`/`.mul` calls on a `Tensor` to `.checked_add`,
+/// `.checked_sub` and `.checked_mul`; and declares in `paco.mod` each library
+/// the project needs for it. A second run changes nothing.
 fn run_fix(path: Option<PathBuf>) -> Result<DriverOutput, String> {
     let manifest_path = path.unwrap_or_else(|| PathBuf::from("paco.mod"));
     if !manifest_path.is_file() {
@@ -3355,11 +3309,18 @@ fn run_fix(path: Option<PathBuf>) -> Result<DriverOutput, String> {
             .map_err(|error| format!("failed to write `{}`: {error}", manifest_path.display()))?;
     }
 
-    // Reloaded so a dependency just added above is visible to type-checking below.
+    let mut fixed = std::collections::HashSet::new();
+    for file_path in &paco_files {
+        if fix_moved_imports(file_path)? {
+            fixed.insert(file_path);
+        }
+    }
+    // Only once no file has an old import left does the project type-check, and the
+    // manifest is read again for the dependencies added above.
     let project = load_project_manifest(&project_dir);
     let mut stdout = String::new();
     for file_path in &paco_files {
-        if fix_paco_file(file_path, &project_dir, project.as_ref())? {
+        if fix_tensor_calls(file_path, &project_dir, project.as_ref())? || fixed.contains(file_path) {
             json::push(&json!({"type": "fixed", "file": file_path.display().to_string()}));
             stdout.push_str(&format!("fixed {}\n", file_path.display()));
         }
@@ -3367,13 +3328,18 @@ fn run_fix(path: Option<PathBuf>) -> Result<DriverOutput, String> {
     Ok(DriverOutput { stdout, stderr: String::new() })
 }
 
-/// Every distinct new-module name (`MOVED_STD_MODULES`'s second element —
-/// `tensor`/`math`/`blas`) that at least one of `paco_files` imports via a
-/// moved `stdlib` qualifier, in `MOVED_STD_MODULES`'s own order (stable,
-/// so `paco fix` adds dependency lines in a deterministic order).
+/// The libraries a project needs for the moved modules `paco_files` import, in
+/// `MOVED_STD_MODULES`'s order. `paco.mod` also lists what a dependency imports,
+/// so `math` brings `tensor`, and `blas` brings both.
 fn moved_std_modules_used(paco_files: &[PathBuf]) -> Vec<&'static str> {
-    let used: std::collections::HashSet<&'static str> =
+    let mut used: std::collections::HashSet<&'static str> =
         paco_files.iter().flat_map(|file_path| file_moved_std_modules(file_path)).collect();
+    if used.contains("blas") {
+        used.insert("math");
+    }
+    if used.contains("math") {
+        used.insert("tensor");
+    }
     MOVED_STD_MODULES.iter().map(|(_, new)| *new).filter(|new_module| used.contains(new_module)).collect()
 }
 
@@ -3484,21 +3450,11 @@ mod add_ffi_entry_tests {
     }
 }
 
-/// Rewrites one file's moved `use` lines, the `numerics::` qualifier (when
-/// applicable) and `.add`/`.sub`/`.mul` calls on a `Tensor` receiver;
-/// returns whether it changed anything. The method-call rewrite is
-/// resolved against the type-checked program, never the syntax tree alone
-/// (spec: "so a generic or aliased receiver with an unrelated method of
-/// the same name is left unrewritten") — best-effort: a file that fails
-/// to parse or type-check (unrelated to this migration) is left with just
-/// its `use`-line/qualifier rewrites, if any.
-fn fix_paco_file(
-    file_path: &std::path::Path,
-    entry_dir: &std::path::Path,
-    project: Option<&Result<ProjectManifest, String>>,
-) -> Result<bool, String> {
-    let source =
-        fs::read_to_string(file_path).map_err(|error| format!("failed to read `{}`: {error}", file_path.display()))?;
+/// Rewrites one file's `use` lines of moved modules and, for an unaliased
+/// `stdlib::numerics`, its `numerics::` qualifiers; returns whether it changed
+/// anything. A file that doesn't parse is left as it is.
+fn fix_moved_imports(file_path: &std::path::Path) -> Result<bool, String> {
+    let source = read_source(file_path)?;
     let mut sources = SourceMap::new();
     let mut reporter = Reporter::new();
     let file_id = sources.add_file(file_path.display().to_string(), source.clone());
@@ -3515,9 +3471,7 @@ fn fix_paco_file(
         let Some((old, new)) = moved_std_module(&decl.path) else { continue };
         let alias_suffix = decl.alias.as_ref().map(|alias| format!(" as {alias}")).unwrap_or_default();
         edits.push((decl.span.start(), decl.span.end(), format!("use {}{alias_suffix}", library_module_path(new))));
-        if old == "numerics" && decl.alias.is_none() {
-            rewrites_numerics_qualifier = true;
-        }
+        rewrites_numerics_qualifier |= old == "numerics" && decl.alias.is_none();
     }
     if rewrites_numerics_qualifier {
         for (head, span) in qualified_heads(&tokens, &module) {
@@ -3526,37 +3480,71 @@ fn fix_paco_file(
             }
         }
     }
+    apply_edits(file_path, source, edits)
+}
+
+/// Rewrites one file's `.add`/`.sub`/`.mul` calls on a `Tensor` receiver;
+/// returns whether it changed anything. It goes by the type-checked program,
+/// never the syntax alone, so an unrelated method of the same name stays. A
+/// file that doesn't parse or type-check, or a project whose library is not
+/// fetched yet, is left as it is.
+fn fix_tensor_calls(
+    file_path: &std::path::Path,
+    entry_dir: &std::path::Path,
+    project: Option<&Result<ProjectManifest, String>>,
+) -> Result<bool, String> {
+    let source = read_source(file_path)?;
+    let mut sources = SourceMap::new();
+    let mut reporter = Reporter::new();
+    let file_id = sources.add_file(file_path.display().to_string(), source.clone());
+    let tokens = lex(sources.source(file_id).unwrap_or(""), file_id, &mut reporter);
+    if reporter.has_errors() {
+        return Ok(false);
+    }
+    let Ok(module) = parse_module(&tokens, &mut reporter) else { return Ok(false) };
 
     let prelude = load_prelude(&mut sources).ok().flatten();
-    if let Some(loaded_project) = project
-        && let Ok((discovered, _)) =
-            discover_used_files(entry_dir, &module, Some(loaded_project), &mut sources, &mut Reporter::new())
-    {
-        let mut imports = visible_imports(&module, &discovered);
-        if let Some(prelude_module) = &prelude {
-            imports.push((String::new(), prelude_module));
-        }
-        let mut scratch = Reporter::new();
-        // Name resolution first, exactly like `run_check_pipeline`'s own
-        // "resolve → type-check" sequence — type inference depends on it
-        // (e.g. to bind a `match` arm's pattern identifiers as locals).
-        let resolve_names = resolve_names_from_imports(&imports);
-        if paco_resolve::resolve_module_with_imports(&module, &resolve_names, &mut scratch).is_ok()
-            && let Ok(typed) = paco_types::infer_module_with_imports(&module, &imports, &mut scratch)
-        {
-            collect_operator_rewrites(&module, &typed, &source, &mut edits);
-        }
+    let Some(loaded_project) = project else { return Ok(false) };
+    let Ok((discovered, _)) =
+        discover_used_files(entry_dir, &module, Some(loaded_project), &mut sources, &mut Reporter::new())
+    else {
+        return Ok(false);
+    };
+    let mut imports = visible_imports(&module, &discovered);
+    if let Some(prelude_module) = &prelude {
+        imports.push((String::new(), prelude_module));
     }
+    let mut edits = Vec::new();
+    let mut scratch = Reporter::new();
+    // Name resolution first, as `run_check_pipeline` does: type inference depends on it.
+    let resolve_names = resolve_names_from_imports(&imports);
+    if paco_resolve::resolve_module_with_imports(&module, &resolve_names, &mut scratch).is_ok()
+        && let Ok(typed) = paco_types::infer_module_with_imports(&module, &imports, &mut scratch)
+    {
+        collect_operator_rewrites(&module, &typed, &source, &mut edits);
+    }
+    apply_edits(file_path, source, edits)
+}
 
+fn read_source(file_path: &std::path::Path) -> Result<String, String> {
+    fs::read_to_string(file_path).map_err(|error| format!("failed to read `{}`: {error}", file_path.display()))
+}
+
+/// Writes `source` back with every `(start, end, replacement)` applied, last one
+/// first so the earlier offsets stay right; `false` when there is none.
+fn apply_edits(
+    file_path: &std::path::Path,
+    mut source: String,
+    mut edits: Vec<(usize, usize, String)>,
+) -> Result<bool, String> {
     if edits.is_empty() {
         return Ok(false);
     }
     edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
-    let mut updated = source;
     for (start, end, replacement) in edits {
-        updated.replace_range(start..end, &replacement);
+        source.replace_range(start..end, &replacement);
     }
-    fs::write(file_path, &updated).map_err(|error| format!("failed to write `{}`: {error}", file_path.display()))?;
+    fs::write(file_path, &source).map_err(|error| format!("failed to write `{}`: {error}", file_path.display()))?;
     Ok(true)
 }
 
@@ -4142,9 +4130,16 @@ mod domain_resolution_tests {
         segments.iter().map(|s| s.to_string()).collect()
     }
 
+    fn resolve(
+        project: Option<&Result<ProjectManifest, String>>,
+        segments: &[&str],
+    ) -> Result<(PathBuf, String), String> {
+        resolve_domain_use_path(project, &path(segments), "example.com/team/json")
+    }
+
     #[test]
     fn no_paco_mod_is_a_clear_error() {
-        let error = resolve_domain_use_path(None, &path(&["example", "com", "team", "json"])).unwrap_err();
+        let error = resolve(None, &["example", "com", "team", "json"]).unwrap_err();
         assert!(error.contains("paco.mod"), "{error}");
     }
 
@@ -4152,7 +4147,7 @@ mod domain_resolution_tests {
     fn a_broken_project_manifest_propagates_its_error() {
         let broken: Result<ProjectManifest, String> =
             Err("paco.mod is missing the required `module` field".to_string());
-        let error = resolve_domain_use_path(Some(&broken), &path(&["example", "com", "team", "json"])).unwrap_err();
+        let error = resolve(Some(&broken), &["example", "com", "team", "json"]).unwrap_err();
         assert!(error.contains("module"), "{error}");
     }
 
@@ -4178,7 +4173,7 @@ mod domain_resolution_tests {
     #[test]
     fn no_matching_dependency_names_paco_get_or_paco_mod() {
         let project = project(vec![], vec![], temp_dir("no_dep").to_path_buf());
-        let error = resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "json"])).unwrap_err();
+        let error = resolve(Some(&project), &["example", "com", "team", "json"]).unwrap_err();
         assert!(error.contains("paco get"), "{error}");
         assert!(error.contains("paco.mod"), "{error}");
     }
@@ -4190,7 +4185,7 @@ mod domain_resolution_tests {
             vec![],
             temp_dir("never_fetched").to_path_buf(),
         );
-        let error = resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "json"])).unwrap_err();
+        let error = resolve(Some(&project), &["example", "com", "team", "json"]).unwrap_err();
         assert!(error.contains("paco get"), "{error}");
     }
 
@@ -4209,7 +4204,7 @@ mod domain_resolution_tests {
             root.to_path_buf(),
         );
 
-        let error = resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "json"])).unwrap_err();
+        let error = resolve(Some(&project), &["example", "com", "team", "json"]).unwrap_err();
 
         assert!(error.contains("paco get"), "{error}");
         assert!(error.contains(&actual_commit), "{error}");
@@ -4230,8 +4225,7 @@ mod domain_resolution_tests {
             root.to_path_buf(),
         );
 
-        let (resolved, dependency) =
-            resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "json"])).unwrap();
+        let (resolved, dependency) = resolve(Some(&project), &["example", "com", "team", "json"]).unwrap();
 
         assert_eq!(
             resolved,
@@ -4259,8 +4253,7 @@ mod domain_resolution_tests {
             root.to_path_buf(),
         );
 
-        let (resolved, _) =
-            resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "toolkit", "helper"])).unwrap();
+        let (resolved, _) = resolve(Some(&project), &["example", "com", "team", "toolkit", "helper"]).unwrap();
 
         assert_eq!(
             resolved,
@@ -4283,7 +4276,7 @@ mod domain_resolution_tests {
             root.to_path_buf(),
         );
 
-        let (resolved, _) = resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "dev"])).unwrap();
+        let (resolved, _) = resolve(Some(&project), &["example", "com", "team", "dev"]).unwrap();
 
         assert_eq!(
             resolved,
@@ -4306,8 +4299,7 @@ mod domain_resolution_tests {
             root.to_path_buf(),
         );
 
-        let (resolved, _) =
-            resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "pinned"])).unwrap();
+        let (resolved, _) = resolve(Some(&project), &["example", "com", "team", "pinned"]).unwrap();
 
         assert_eq!(
             resolved,
@@ -4327,8 +4319,7 @@ mod domain_resolution_tests {
             root.to_path_buf(),
         );
 
-        let (resolved, _) =
-            resolve_domain_use_path(Some(&project), &path(&["example", "com", "team", "local"])).unwrap();
+        let (resolved, _) = resolve(Some(&project), &["example", "com", "team", "local"]).unwrap();
 
         assert_eq!(resolved, local_dir.join("src").join("local.paco"));
     }
@@ -4374,7 +4365,7 @@ mod domain_resolution_tests {
             diagnostic.primary().message
         );
         assert!(
-            diagnostic.notes().iter().any(|note| note.contains("paco get github.com/pacolang/tensor")),
+            diagnostic.notes().iter().any(|note| note.contains("\"github.com/pacolang/tensor\" = \"v0.1.0-rc.1\"")),
             "{:?}",
             diagnostic.notes()
         );

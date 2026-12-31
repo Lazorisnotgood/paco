@@ -163,7 +163,7 @@ An editor or agent can use the [diagnostic code](docs/diagnostics/README.md) and
 ## Explore Paco
 
 - [Run a small HTTP server](tests/conformance/programs/http_server/input.paco) that starts a task for each connection.
-- [Follow a tensor through matrix multiplication](tests/conformance/numerics/tensor_matmul/input.paco) with a dynamic batch size and fixed feature dimensions.
+- [Follow a tensor through matrix multiplication](https://github.com/pacolang/tensor/blob/main/src/tensor_matmul_test.paco) with a dynamic batch size and fixed feature dimensions.
 - [Compute a constant at compile time](tests/conformance/comptime/constant_every_command/input.paco) using the same function you can call at runtime.
 
 [Explore the examples online](https://pacolang.org/#examples) · [Step through compile-time evaluation](https://pacolang.org/#comptime)

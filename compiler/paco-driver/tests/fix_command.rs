@@ -151,7 +151,8 @@ fn fix_rewrites_an_aliased_import_and_adds_the_dependency() {
     let parsed = manifest::Manifest::parse(&manifest_text).unwrap();
     assert_eq!(
         parsed.dependencies,
-        vec![("github.com/pacolang/math".to_string(), manifest::DependencySource::Tag(LIBRARY_TAG.to_string()))]
+        ["github.com/pacolang/math", "github.com/pacolang/tensor"]
+            .map(|library| (library.to_string(), manifest::DependencySource::Tag(LIBRARY_TAG.to_string())))
     );
 
     // `paco check` (type-checking only, no codegen): an *aliased*
@@ -268,21 +269,50 @@ fn fix_leaves_a_generic_receivers_same_named_method_untouched() {
 }
 
 /// `blas` is an `extern` binding, so without `ffi` the fixed project would not
-/// compile.
+/// compile, and it imports `math` and `tensor`, so without those either.
 #[test]
-fn fix_trusts_the_blas_library_it_adds() {
+fn fix_trusts_the_blas_library_it_adds_and_declares_what_it_imports() {
     let program_dir = scratch::dir("fix_blas_program");
     fs::write(program_dir.join("paco.mod"), "module = \"app\"\n").unwrap();
     fs::write(program_dir.join("main.paco"), "use stdlib::blas;\n\nfn main() {}\n").unwrap();
 
     let fix = paco().arg("fix").arg(program_dir.join("paco.mod")).output().unwrap();
     assert!(fix.status.success(), "paco fix failed: {}", String::from_utf8_lossy(&fix.stderr));
-    assert_eq!(
-        fs::read_to_string(program_dir.join("paco.mod")).unwrap(),
-        format!(
-            "module = \"app\"\nffi = [\"github.com/pacolang/blas\"]\n\n[dependencies]\n\"github.com/pacolang/blas\" = \"{LIBRARY_TAG}\"\n"
-        )
-    );
+    let manifest = manifest::Manifest::parse(&fs::read_to_string(program_dir.join("paco.mod")).unwrap()).unwrap();
+    assert_eq!(manifest.ffi, ["github.com/pacolang/blas"]);
+    let mut declared: Vec<_> = manifest.dependencies.iter().map(|(path, _)| path.as_str()).collect();
+    declared.sort_unstable();
+    assert_eq!(declared, ["github.com/pacolang/blas", "github.com/pacolang/math", "github.com/pacolang/tensor"]);
+}
+
+/// A file is type-checked for the calls to rewrite only after every file it
+/// imports has lost its old imports too.
+#[test]
+fn fix_rewrites_a_call_in_a_file_that_imports_another_old_file() {
+    let repo = throwaway_tensor_repo("two_files_repo");
+    let cache_root = scratch::dir("two_files_cache");
+    let program_dir = scratch::dir("two_files_program");
+    prefetch_library("github.com/pacolang/tensor", &repo, &cache_root, &program_dir);
+    fs::write(program_dir.join("paco.mod"), "module = \"app\"\n").unwrap();
+    fs::write(
+        program_dir.join("shapes.paco"),
+        "use stdlib::numerics;\n\npub fn four() -> numerics::Tensor<f32, 4> {\n    numerics::Tensor<f32, 4>::zeros()\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        program_dir.join("main.paco"),
+        "use shapes;\n\nfn main() {\n    let a = shapes::four();\n    match a.add(&shapes::four()) {\n        Ok(c) => print(c.len()),\n        Err(e) => print(e.axis),\n    }\n}\n",
+    )
+    .unwrap();
+
+    let fix = paco().arg("fix").arg(program_dir.join("paco.mod")).env("PACO_PKG_CACHE", &cache_root).output().unwrap();
+    assert!(fix.status.success(), "paco fix failed: {}", String::from_utf8_lossy(&fix.stderr));
+    let fixed = fs::read_to_string(program_dir.join("main.paco")).unwrap();
+    assert!(fixed.contains("a.checked_add(&shapes::four())"), "{fixed}");
+
+    let run = paco().arg("run").arg(program_dir.join("main.paco")).env("PACO_PKG_CACHE", &cache_root).output().unwrap();
+    assert!(run.status.success(), "paco run failed after `paco fix`: {}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "4\n");
 }
 
 #[test]

@@ -243,9 +243,8 @@ compiler that covers more of the language.
 
 ### Phase 12 — Standard library (ongoing)
 - `stdlib::core`, collections, I/O, formatting.
-- `stdlib::blas` — safe wrappers over C ABI BLAS entry points
-  ([RFC 0018, foreign functions and `unsafe`](https://github.com/pacolang/rfcs/blob/main/text/0018-ffi-and-unsafe.md)), so
-  numeric code has a hardware-backed path before any Paco-native kernel exists.
+- BLAS bindings live in their own library, `github.com/pacolang/blas`, over the C ABI
+  ([RFC 0018, foreign functions and `unsafe`](https://github.com/pacolang/rfcs/blob/main/text/0018-ffi-and-unsafe.md)).
 - **Deliverable:** a language usable for real projects.
 
 ### Phase 13 — Numerics

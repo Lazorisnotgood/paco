@@ -70,7 +70,7 @@ The codebase has three layers; the architecture only governs the first two.
 |----------|-----------|-----------------|---------------------------------------------|
 | Compiler | Rust      | `compiler/`     | Translate `.paco` to a native binary.       |
 | Runtime  | Rust + asm| `runtime/`      | M:N scheduler, channels, fixed-size stacks. |
-| Stdlib   | Paco      | `stdlib/`       | `core`, `collections`, `io`, `math`.        |
+| Stdlib   | Paco      | `stdlib/`       | `core`, `collections`, `io`, `net`.         |
 
 The compiler links the runtime into every emitted binary (§17). The stdlib is
 compiled by the compiler like any other Paco package; it has no privileged path
@@ -1249,7 +1249,7 @@ The phases of `requirements.md` §4 map onto the crates above as follows.
 | 9     | `comptime` (full), `#[derive]`.                             | `paco-comptime` (MIR interpreter), `paco-hir` (attribute expansion). |
 | 10    | LLVM backend for `--release`, cross-compilation.          | `paco-codegen-llvm`, `paco-link` (target selection).       |
 | 11    | `paco fmt`, `paco test`, `paco doc`, LSP, query system.   | `paco-driver` (subcommands), `paco-syntax` (trivia).       |
-| 12    | Standard library (`stdlib/`), including `stdlib::blas`.         | (in Paco, not Rust.)                                       |
+| 12    | Standard library (`stdlib/`).                                   | (in Paco, not Rust.)                                       |
 | 13    | Shapes; native reverse-mode autodiff in every build mode (tensors live in `github.com/pacolang/tensor`). | `paco-types` (const generic unification, `Differentiable`, `#[derivative]`), `paco-mir` (autodiff transform, [RFC 0021, automatic differentiation](https://github.com/pacolang/rfcs/blob/main/text/0021-automatic-differentiation.md)), `runtime/` (tape). |
 | 14    | GPU: PTX/SPIR-V codegen. **Largest and riskiest.**        | a third `paco-codegen-*` crate; `paco-mir` (address spaces). |
 
