@@ -5021,7 +5021,12 @@ fn check_function_body(
         !is_atom(name)
             && params.all(|param| {
                 param.name != *name
-                    || matches!(param.kind, ast::GenericParamKind::Type | ast::GenericParamKind::Projection)
+                    || matches!(
+                        param.kind,
+                        ast::GenericParamKind::Type
+                            | ast::GenericParamKind::Projection
+                            | ast::GenericParamKind::Const(_)
+                    )
             })
     });
     let own_params = own_params.collect();
@@ -9068,8 +9073,15 @@ fn infer_keyed_call(
     let target_ty = own_omitted_params(ty, target_ty, &mut substitutions);
     substitutions.insert("Self".to_string(), target_ty.clone());
     if let Some(info) = program.structs.get(type_name) {
+        // `Matrix<C, R>::new()` binds the type's parameters to those of the
+        // function being checked, which may have the same names.
         for (name, arg) in info.generics.iter().zip(nominal_generic_args(&target_ty)) {
-            if !matches!(arg, Type::Unknown | Type::Generic(_)) {
+            let known = match arg {
+                Type::Unknown => false,
+                Type::Generic(param) => is_own_param(param),
+                _ => true,
+            };
+            if known {
                 substitutions.insert(name.clone(), arg.clone());
             }
         }
@@ -11454,12 +11466,12 @@ pub fn substitute_generics(ty: &Type, substitutions: &HashMap<String, Type>) -> 
         ),
         Type::Dim(dim) => match SUBSTITUTING.with(|stack| stack.borrow().last().cloned()) {
             // The same for a dimension (`N` ↦ `N + 1`).
-            Some(name) if substitutions.contains_key(&name) => {
+            Some(name) => {
                 let mut others = substitutions.clone();
-                others.remove(&name);
+                others.retain(|other, _| *other != name && !is_own_param(other));
                 dims::substitute_dim(dim, &others)
             }
-            _ => dims::substitute_dim(dim, substitutions),
+            None => dims::substitute_dim(dim, substitutions),
         },
         Type::Pack(items) => {
             let mut out = Vec::with_capacity(items.len());

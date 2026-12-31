@@ -391,6 +391,9 @@ prints it.
 
 ### Fixed
 
+- `Matrix<C, R>::new()` inside `Matrix<R, C>`, and any other call of an associated
+  function on the type being defined, uses the parameters it is written with and not
+  the type's own ([#610](https://github.com/pacolang/paco/issues/610)).
 - `let (a, b) = channel(..)` calls the program's own `channel`, a function or a
   variable, when it has one. It used to crash the compiler
   ([#556](https://github.com/pacolang/paco/issues/556)).
