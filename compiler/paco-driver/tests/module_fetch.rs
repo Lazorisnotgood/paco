@@ -57,6 +57,24 @@ fn get_with_a_malformed_manifest_is_a_named_error_not_a_panic() {
 }
 
 #[test]
+fn get_with_a_malformed_lockfile_fails_and_leaves_it_untouched() {
+    let dir = scratch::dir("malformed_lock");
+    let manifest_path = dir.join("paco.mod");
+    let lock_path = dir.join("paco.lock");
+    fs::write(&manifest_path, "module = \"example.com/myproject\"\n").unwrap();
+    let broken_lock = "[[package]\npath = \"example.com/team/json\"\n";
+    fs::write(&lock_path, broken_lock).unwrap();
+
+    let cli = Cli::try_parse_from(["paco", "get", manifest_path.to_str().unwrap()]).unwrap();
+    let error = run(cli).unwrap_err();
+
+    assert!(error.contains("paco.lock"), "{error}");
+    assert!(error.contains("TOML"), "{error}");
+    assert!(lock_path.is_file(), "a failed `paco get` must leave paco.lock in place");
+    assert_eq!(fs::read(&lock_path).unwrap(), broken_lock.as_bytes());
+}
+
+#[test]
 fn get_with_no_dependencies_writes_an_empty_lock_file() {
     let dir = scratch::dir("empty_deps");
     let manifest_path = dir.join("paco.mod");
